@@ -35,7 +35,7 @@ export async function GET(req: Request) {
 
     const { data: session, error: fetchErr } = await supabaseAdmin
       .from('test_sessions')
-      .select('id, student_id, submit_type, submitted_at, course_id, last_heartbeat_at, started_at, question_order, ends_at, answers, paused_seconds')
+      .select('id, student_id, submit_type, submitted_at, course_id, last_heartbeat_at, started_at, question_order, ends_at, answers, paused_seconds, last_client_seq')
       .eq('id', sessionId)
       .maybeSingle();
 
@@ -117,8 +117,10 @@ export async function GET(req: Request) {
     // Return a flat letter map whether persisted answers are current objects or legacy strings.
     const normalizedAnswers = normalizeStoredAnswers(session.answers);
     const answers: Record<string, string> = {};
+    const answerSeqs: Record<string, number> = {};
     Object.entries(normalizedAnswers).forEach(([qId, answer]) => {
       answers[qId] = answer.letter;
+      answerSeqs[qId] = answer.seq;
     });
 
     return NextResponse.json({
@@ -130,6 +132,8 @@ export async function GET(req: Request) {
       questionOrder,
       submittedAt: session.submitted_at,
       answers,
+      answerSeqs,
+      lastClientSeq: session.last_client_seq ?? 0,
       pausedSeconds: session.paused_seconds ?? 0,
     });
   } catch (err: any) {

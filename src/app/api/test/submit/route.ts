@@ -33,7 +33,7 @@ export async function POST(req: Request) {
 
     const { data: session, error: fetchErr } = await supabaseAdmin
       .from('test_sessions')
-      .select('id, student_id, submitted_at, submit_type, ends_at, course_id')
+      .select('id, student_id, submitted_at, submit_type, ends_at, course_id, last_client_seq')
       .eq('id', parsed.data.sessionId)
       .maybeSingle();
 
@@ -78,7 +78,7 @@ export async function POST(req: Request) {
 
     // Save incoming answers (merge with existing).
     const answersWithSeq: Record<string, { letter: 'A' | 'B' | 'C' | 'D'; seq: number }> = {};
-    let seq = 0;
+    let seq = Math.max(session.last_client_seq ?? 0, parsed.data.clientSeq);
     for (const [qId, letter] of Object.entries(parsed.data.answers)) {
       seq += 1;
       answersWithSeq[qId] = { letter, seq };
@@ -87,7 +87,7 @@ export async function POST(req: Request) {
     await saveAnswers({
       sessionId: parsed.data.sessionId,
       answers: answersWithSeq,
-      clientSeq: parsed.data.clientSeq,
+      clientSeq: seq,
     });
 
     // If expired, still grade from saved answers — do not reject.
@@ -138,7 +138,6 @@ export async function POST(req: Request) {
       sessionId: parsed.data.sessionId,
       submitType: submitType as 'manual',
       submittedAt,
-      answers: parsed.data.answers,
     });
 
     return NextResponse.json({

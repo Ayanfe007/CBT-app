@@ -32,6 +32,8 @@ interface SessionResponse {
   questionOrder: string[];
   submittedAt: string | null;
   answers: Record<string, string>;
+  answerSeqs?: Record<string, number>;
+  lastClientSeq?: number;
   pausedSeconds: number;
   resultId?: string | null;
   submitType?: string | null;
@@ -71,12 +73,16 @@ export default function TestPage() {
 
   const serverEndsAtRef = useRef<string | null>(null);
   const offsetRef = useRef(0);
-  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  let tickTimer: ReturnType<typeof setInterval> | null = null;
-  let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
-  let pendingDirty = false;
-  let seq = 0;
-  let loaded = false;
+  const answersRef = useRef<Record<string, string>>({});
+  const answerSeqRef = useRef<Record<string, number>>({});
+  const sequenceRef = useRef(0);
+  const isPausedRef = useRef(false);
+  const loadedRef = useRef(false);
+  const pendingDirtyRef = useRef(false);
+  const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     if (!sessionId || sessionId === 'new') {
@@ -118,16 +124,26 @@ export default function TestPage() {
         if (cached) {
           setQuestions(cached.questions);
           const pending = await getPendingAnswers(sessionId);
-          setAnswers(
-            Object.fromEntries(pending.map((p) => [p.questionId, p.letter]))
+          const restoredAnswers = Object.fromEntries(
+            pending.map((p) => [p.questionId, p.letter])
           );
+          answersRef.current = restoredAnswers;
+          answerSeqRef.current = Object.fromEntries(
+            pending.map((p) => [p.questionId, p.seq])
+          );
+          sequenceRef.current = Math.max(
+            sequenceRef.current,
+            ...pending.map((p) => p.seq),
+          );
+          setAnswers(restoredAnswers);
           serverEndsAtRef.current = cached.endsAt;
           setStatus('active');
+          isPausedRef.current = true;
           setIsPaused(true);
           setSubmitMessage('Running from cached session. Reconnecting to server…');
           startTick();
           startHeartbeat();
-          loaded = true;
+          loadedRef.current = true;
           return;
         }
         setStatus('load-failed');
@@ -161,9 +177,17 @@ export default function TestPage() {
         return;
       }
 
-      loaded = true;
+      const loadedAnswers = serverData.answers || {};
+      answersRef.current = loadedAnswers;
+      answerSeqRef.current = serverData.answerSeqs || {};
+      sequenceRef.current = Math.max(
+        sequenceRef.current,
+        serverData.lastClientSeq ?? 0,
+        ...Object.values(answerSeqRef.current),
+      );
+      loadedRef.current = true;
       setQuestions(serverData.questions);
-      setAnswers(serverData.answers || {});
+      setAnswers(loadedAnswers);
       serverEndsAtRef.current = serverData.endsAt ?? null;
       setPausedSeconds(serverData.pausedSeconds ?? 0);
       if (serverData.endsAt) {
@@ -192,6 +216,7 @@ export default function TestPage() {
 
   useEffect(() => {
     const onOnline = () => {
+      isPausedRef.current = false;
       setIsPaused(false);
       setSubmitMessage('');
       void syncPendingAnswers();
@@ -199,6 +224,7 @@ export default function TestPage() {
     };
     const onOffline = () => {
       if (status === 'active') {
+        isPausedRef.current = true;
         setIsPaused(true);
         setSubmitMessage(
           'Connection lost. Your timer is paused and your answers are saved. Reconnect to continue.'
@@ -235,12 +261,13 @@ export default function TestPage() {
       const res = await fetchWithTimeout('/api/test/heartbeat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, clientSeq: seq }),
+        body: JSON.stringify({ sessionId, clientSeq: sequenceRef.current }),
       });
       if (!res.ok) return;
       const json = await res.json();
       offsetRef.current = new Date(json.serverNow).getTime() - Date.now();
       serverEndsAtRef.current = json.endsAt ?? null;
+      isPausedRef.current = false;
       setIsPaused(false);
       setSubmitMessage('');
       setPausedSeconds(json.pausedSeconds ?? 0);
@@ -255,103 +282,123 @@ export default function TestPage() {
   function startHeartbeat() {
     if (isOfflineDisabled()) return;
     stopHeartbeat();
-    heartbeatTimer = setInterval(doHeartbeat, HEARTBEAT_MS);
-    doHeartbeat();
+    heartbeatTimerRef.current = setInterval(doHeartbeat, HEARTBEAT_MS);
+    void doHeartbeat();
   }
   function stopHeartbeat() {
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
+    if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
+    heartbeatTimerRef.current = null;
   }
 
   function startTick() {
     stopTick();
-    tickTimer = setInterval(() => {
-      if (isPaused) return;
+    tickTimerRef.current = setInterval(() => {
+      if (isPausedRef.current) return;
       const rem = computeRemaining();
       setTimeRemaining(rem);
       if (rem <= 0) {
         stopTick();
-        autoSubmit();
+        void autoSubmit();
       }
     }, 1000);
     setTimeRemaining(computeRemaining());
   }
   function stopTick() {
-    if (tickTimer) clearInterval(tickTimer);
-    tickTimer = null;
+    if (tickTimerRef.current) clearInterval(tickTimerRef.current);
+    tickTimerRef.current = null;
   }
 
-  const markDirty = useCallback(() => {
-    pendingDirty = true;
-    if (autosaveTimer) clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(syncPendingAnswers, AUTOSAVE_DEBOUNCE_MS);
-  }, []);
+  function markDirty() {
+    pendingDirtyRef.current = true;
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(() => {
+      void syncPendingAnswers();
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }
 
   async function syncPendingAnswers() {
     if (!sessionId || sessionId === 'new') return;
-    const pending = await getPendingAnswers(sessionId);
-    if (pending.length === 0 && !pendingDirty) return;
-    pendingDirty = false;
+    if (syncInFlightRef.current) {
+      pendingDirtyRef.current = true;
+      return;
+    }
 
-    const latestByQuestion: Record<string, { letter: string; seq: number }> = {};
-    pending.forEach((p) => {
-      const cur = latestByQuestion[p.questionId];
-      if (!cur || p.seq > cur.seq)
-        latestByQuestion[p.questionId] = { letter: p.letter, seq: p.seq };
-    });
+    pendingDirtyRef.current = false;
+    const task = (async () => {
+      const pending = await getPendingAnswers(sessionId);
+      const latestByQuestion: Record<string, { letter: string; seq: number }> = {};
+      pending.forEach((p) => {
+        const cur = latestByQuestion[p.questionId];
+        if (!cur || p.seq > cur.seq) {
+          latestByQuestion[p.questionId] = { letter: p.letter, seq: p.seq };
+        }
+      });
 
-    Object.entries(answers).forEach(([qId, letter]) => {
-      if (!latestByQuestion[qId]) {
-        seq += 1;
-        latestByQuestion[qId] = { letter, seq };
-        if (!isOfflineDisabled()) {
-          void savePendingAnswer({
-            id: `${sessionId}:${qId}`,
-            sessionId,
-            questionId: qId,
-            letter,
-            seq,
-            ts: Date.now(),
+      Object.entries(answersRef.current).forEach(([qId, letter]) => {
+        const answerSeq = answerSeqRef.current[qId] ?? sequenceRef.current;
+        const current = latestByQuestion[qId];
+        if (!current || answerSeq > current.seq) {
+          latestByQuestion[qId] = { letter, seq: answerSeq };
+        }
+      });
+
+      if (Object.keys(latestByQuestion).length === 0) return;
+      const clientSeq = Math.max(
+        sequenceRef.current,
+        ...Object.values(latestByQuestion).map((answer) => answer.seq),
+      );
+      sequenceRef.current = clientSeq;
+
+      try {
+        const res = await fetchWithTimeout('/api/test/answers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, answers: latestByQuestion, clientSeq }),
+        });
+        if (res.ok) {
+          pending.forEach((p) => void removePendingAnswer(p.id));
+          Object.keys(latestByQuestion).forEach((qId) => {
+            void removePendingAnswer(`${sessionId}:${qId}`);
           });
         }
+      } catch {
+        // The client state remains authoritative for submit; IndexedDB remains the backup.
       }
-    });
+    })();
 
-    if (Object.keys(latestByQuestion).length === 0) return;
-
+    syncInFlightRef.current = task;
     try {
-      const res = await fetchWithTimeout('/api/test/answers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, answers: latestByQuestion, clientSeq: seq }),
-      });
-      if (res.ok) {
-        pending.forEach((p) => void removePendingAnswer(p.id));
-        Object.keys(latestByQuestion).forEach((qId) => {
-          void removePendingAnswer(`${sessionId}:${qId}`);
-        });
+      await task;
+    } finally {
+      syncInFlightRef.current = null;
+      if (pendingDirtyRef.current) {
+        if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = setTimeout(() => {
+          void syncPendingAnswers();
+        }, AUTOSAVE_DEBOUNCE_MS);
       }
-    } catch {
-      // Keep pending in IndexedDB; will retry on next autosave.
     }
   }
 
   function selectOption(letter: OptionLetter) {
-    if (isPaused || status === 'submitting' || status === 'submitted') return;
+    if (isPausedRef.current || status === 'submitting' || status === 'submitted') return;
     const qId = questions[currentIndex]?.id;
     if (!qId) return;
-    setAnswers((prev) => {
-      const next = { ...prev, [qId]: letter };
-      return next;
-    });
-    seq += 1;
+
+    const nextAnswers = { ...answersRef.current, [qId]: letter };
+    answersRef.current = nextAnswers;
+    setAnswers(nextAnswers);
+
+    sequenceRef.current += 1;
+    const answerSeq = sequenceRef.current;
+    answerSeqRef.current = { ...answerSeqRef.current, [qId]: answerSeq };
     if (!isOfflineDisabled()) {
       void savePendingAnswer({
         id: `${sessionId}:${qId}`,
         sessionId,
         questionId: qId,
         letter,
-        seq,
+        seq: answerSeq,
         ts: Date.now(),
       });
     }
@@ -359,7 +406,7 @@ export default function TestPage() {
   }
 
   async function autoSubmit() {
-    if (!loaded) return;
+    if (!loadedRef.current) return;
     setStatus('submitting');
     setSubmitMessage('Time is up — submitting your test automatically…');
     await finalSubmit('auto_timeout');
@@ -367,7 +414,7 @@ export default function TestPage() {
 
   async function handleManualSubmit() {
     if (status === 'submitting' || status === 'submitted') return;
-    const unanswered = questions.filter((q) => !answers[q.id]).length;
+    const unanswered = questions.filter((q) => !answersRef.current[q.id]).length;
     if (unanswered > 0) {
       if (
         !window.confirm(
@@ -401,17 +448,31 @@ export default function TestPage() {
     setIsSubmitting(true);
     const submitDeadline = Date.now() + SUBMIT_TIMEOUT_MS;
 
-    const flatAnswers: Record<string, string> = {};
-    Object.entries(answers).forEach(([qId, letter]) => {
-      flatAnswers[qId] = letter;
-    });
+    const flatAnswers: Record<string, string> = { ...answersRef.current };
+    if (!isOfflineDisabled()) {
+      const pending = await getPendingAnswers(sessionId);
+      pending.forEach((answer) => {
+        const knownSeq = answerSeqRef.current[answer.questionId] ?? -1;
+        if (answer.seq >= knownSeq) {
+          flatAnswers[answer.questionId] = answer.letter;
+          answerSeqRef.current[answer.questionId] = answer.seq;
+        }
+        sequenceRef.current = Math.max(sequenceRef.current, answer.seq);
+      });
+    }
+    answersRef.current = flatAnswers;
+    setAnswers(flatAnswers);
 
     const trySubmit = async (): Promise<Response | null> => {
       try {
         return await fetchWithTimeout('/api/test/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId, answers: flatAnswers, clientSeq: seq }),
+          body: JSON.stringify({
+            sessionId,
+            answers: flatAnswers,
+            clientSeq: sequenceRef.current,
+          }),
         });
       } catch {
         return null;
@@ -496,25 +557,26 @@ export default function TestPage() {
 
   useEffect(() => {
     const onBeforeUnload = () => {
-      Object.entries(answers).forEach(([qId, letter], i) => {
-        seq += 1;
-        if (!isOfflineDisabled()) {
-          void savePendingAnswer({
-            id: `${sessionId}:${qId}`,
-            sessionId,
-            questionId: qId,
-            letter,
-            seq,
-            ts: Date.now(),
-          });
-        }
+      if (isOfflineDisabled()) return;
+      Object.entries(answersRef.current).forEach(([qId, letter]) => {
+        sequenceRef.current += 1;
+        const answerSeq = sequenceRef.current;
+        answerSeqRef.current[qId] = answerSeq;
+        void savePendingAnswer({
+          id: `${sessionId}:${qId}`,
+          sessionId,
+          questionId: qId,
+          letter,
+          seq: answerSeq,
+          ts: Date.now(),
+        });
       });
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, [sessionId, answers]);
+  }, [sessionId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

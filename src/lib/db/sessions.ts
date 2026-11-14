@@ -61,6 +61,9 @@ export async function saveAnswers(input: {
 }) {
   const session = await getSession(input.sessionId);
   if (!session) throw new Error('Session not found');
+  if (session.submitted_at) {
+    return { accepted: 0, lastClientSeq: session.last_client_seq ?? 0 };
+  }
 
   const existing = normalizeStoredAnswers(session.answers);
 
@@ -89,7 +92,8 @@ export async function saveAnswers(input: {
       last_client_seq: maxSeq,
       last_heartbeat_at: new Date().toISOString(),
     })
-    .eq('id', input.sessionId);
+    .eq('id', input.sessionId)
+    .is('submitted_at', null);
 
   if (error) throw error;
   return { accepted: changed ? Object.keys(input.answers).length : 0, lastClientSeq: maxSeq };
@@ -170,21 +174,14 @@ export async function markSubmitted(input: {
   sessionId: string;
   submitType: SubmitType;
   submittedAt: string;
-  answers: Record<string, string>; // question_id -> letter
 }) {
-  const answersWithSeq: Record<string, { letter: string; seq: number }> = {};
-  let seq = 0;
-  for (const [qId, letter] of Object.entries(input.answers)) {
-    seq += 1;
-    answersWithSeq[qId] = { letter, seq };
-  }
-
+  // Answer data is saved/merged before grading. Do not replace it here: the
+  // auto-submit timer can hold an older client closure with an empty answer map.
   const { error } = await supabaseAdmin
     .from('test_sessions')
     .update({
       submitted_at: input.submittedAt,
       submit_type: input.submitType,
-      answers: answersWithSeq,
     } as any)
     .eq('id', input.sessionId);
 
@@ -196,7 +193,6 @@ export async function forceSubmit(sessionId: string) {
     sessionId,
     submitType: 'admin_forced',
     submittedAt: new Date().toISOString(),
-    answers: {},
   });
 }
 
