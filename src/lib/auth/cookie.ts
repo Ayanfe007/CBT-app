@@ -1,3 +1,4 @@
+export const PROFILE_SESSION_COOKIE = 'cbt_session';
 export const STUDENT_SESSION_COOKIE = 'student_session';
 export const ADMIN_SESSION_COOKIE = 'admin_session';
 

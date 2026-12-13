@@ -4,6 +4,7 @@ import { gradeSession } from '@/lib/db/grading';
 import { classifyStoredAnswer, normalizeStoredAnswers } from '@/lib/answers';
 import { redirect } from 'next/navigation';
 import CourseStartButton from '@/app/dashboard/course-start-button';
+import FeedbackForm from './feedback-form';
 
 interface ReviewItem {
   questionNumber: number;
@@ -358,6 +359,9 @@ export default async function ResultPage({
         </div>
       )}
 
+      {s.submit_type !== 'abandoned' && (
+        <FeedbackForm sessionId={sessionId} />
+      )}
     </div>
   );
 }

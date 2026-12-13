@@ -1,57 +1,47 @@
 # CBT — Computer-Based Testing (Admin-Controlled)
 
-A production-ready, admin-controlled Computer-Based Testing web app built with
-**Next.js 14 (App Router), TypeScript, Tailwind CSS, and Supabase (PostgreSQL)**,
-deployable for free on **Vercel Hobby + Supabase Free**.
+A Computer-Based Testing web app built with **Next.js 14 (App Router),
+TypeScript, Tailwind CSS, and Supabase PostgreSQL**, designed to run on Vercel.
+Production readiness still depends on live SMTP/database verification, reviewed
+migration and backup, and concurrency load tests; these are not claimed complete.
 
-An admin runs the whole exam: creates student profiles, courses, questions,
-sets timers, and assigns courses. Students log in with admin-issued credentials,
-see only their assigned open courses, and take timed, uniquely-shuffled
-multiple-choice tests. On time expiry the test auto-submits and auto-grades.
+Admins configure courses, questions, assignments, and exam settings through a
+server-guarded secret-slug portal. Students can create accounts through email
+OTP (existing accounts can be completed through the migration flow), sign in
+with a unique username, and take timed, uniquely-shuffled multiple-choice tests
+for courses assigned to them. On time expiry the test auto-submits and grades.
 
 ## Folder structure
 
 ```
 cbt-app/
 ├── public/
-│   └── sw.js                 # Service worker (app shell cache only, no API)
+│   └── sw.js                 # Service worker (app shell only; no API caching)
 ├── supabase/
-│   ├── schema.sql            # Full PostgreSQL schema (paste into SQL Editor)
-│   └── migrations/
-│       └── 001_add_pause_support.sql
+│   ├── schema.sql            # Base PostgreSQL schema
+│   └── migrations/           # Ordered, reviewed database changes
 ├── src/
 │   ├── app/
-│   │   ├── layout.tsx        # Root layout + service-worker registration
-│   │   ├── page.tsx          # Landing page
-│   │   ├── login/            # Student login (login ID + PIN)
-│   │   ├── dashboard/        # Student dashboard (assigned courses)
-│   │   ├── test/[sessionId]/ # Test interface (timer, autosave, offline pause)
-│   │   ├── result/[sessionId]/# Student result view
-│   │   ├── admin/            # Admin portal (layout + login)
-│   │   │   ├── courses/      # CRUD courses (+ max pause allowance)
-│   │   │   ├── questions/    # CRUD + text upload with parser preview
-│   │   │   ├── students/     # Single/bulk create, PIN reset, credentials CSV
-│   │   │   ├── assignments/  # Student × course matrix
-│   │   │   ├── results/      # Results table, CSV export
-│   │   │   │   └── [id]/breakdown/  # Per-question review
-│   │   │   └── live-monitor/ # Live in-progress monitor (auto-refresh 10s)
+│   │   ├── [adminSlug]/      # Dynamic, server-guarded, noindex admin portal
+│   │   ├── login/ signup/    # Student sign-in and email-OTP signup
+│   │   ├── dashboard/        # Assigned courses
+│   │   ├── test/[sessionId]/ # Timed test, autosave, offline pause
+│   │   ├── result/[sessionId]/# Student result and feedback
 │   │   └── api/
-│   │       ├── auth/admin/   # Admin login/logout (rate-limited)
-│   │       ├── auth/student/ # Student login/logout (bcrypt PIN, rate-limited)
+│   │       ├── auth/         # Student/admin login, OTP, reset, verification
+│   │       ├── manage/       # Management APIs; each checks DB-backed admin
 │   │       ├── test/         # start, heartbeat, answers, session, submit
-│   │       ├── cron/finalize # Auto-grade expired sessions (CRON_SECRET)
-│   │       └── admin/        # All admin CRUD + session controls
+│   │       └── cron/finalize # Expired-session finalizer (CRON_SECRET)
 │   ├── components/
+│   │   ├── admin/pages/      # Admin UI components, not public routes
 │   │   └── sw-registration.tsx
 │   ├── lib/
-│   │   ├── auth/             # JWT sessions (jose), verify helpers
-│   │   ├── db/               # sessions.ts, grading.ts (pause credit, expiry)
+│   │   ├── auth/             # Signed sessions + DB profile verification
+│   │   ├── db/               # Sessions, grading, timers, pause credit
 │   │   ├── idb.ts            # IndexedDB offline persistence
-│   │   ├── parser.ts         # Messy-text → structured questions (pure, tested)
-│   │   ├── rate-limit.ts     # In-memory login rate limiter
-│   │   ├── shuffle.ts        # Fisher-Yates + option pinning (pure, tested)
-│   │   ├── supabase/admin.ts # Service-role client (server-only)
-│   │   └── parser.test.ts / shuffle.test.ts  # Unit tests (vitest)
+│   │   ├── parser.ts         # Text → structured questions
+│   │   ├── shuffle.ts        # Fisher-Yates question ordering
+│   │   └── supabase/admin.ts # Server-only service-role client
 ├── .env.example              # Copy to .env.local and fill in real values
 ├── .env.local                # (gitignored) dummy values so `next build` works
 ├── next.config.js
@@ -66,12 +56,13 @@ cbt-app/
 | Item | Location | Status |
 |------|----------|--------|
 | schema.sql + migration | `supabase/` | Done |
-| Parser + shuffle + unit tests | `src/lib/` | Done (17 tests pass) |
-| Admin: courses, questions, students, assignments | `src/app/admin/` | Done |
-| Admin: results, breakdown, live monitor, session controls, CSV | `src/app/admin/` | Done |
-| Student: login, dashboard, start, test, autosave, timer, result | `src/app/` | Done |
-| Offline pause / heartbeat / IndexedDB / service worker | `src/lib/idb.ts`, `public/sw.js`, test page | Done |
-| README | `README.md` | Done |
+| Parser, shuffle, auth, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 13 files / 70 tests |
+| Admin portal pages | `src/app/[adminSlug]/` + `src/components/admin/pages/` | Local wrong/unset-slug 404, legacy-route 404, no public HTML leak, and build verified; live admin DB auth pending |
+| Admin management APIs | `src/app/api/manage/` | Implemented; DB-backed admin guard on each route |
+| Student: signup, login, dashboard, tests, results, feedback | `src/app/` | Implemented locally; live email/DB integration pending |
+| Offline pause / heartbeat / IndexedDB / service worker | `src/lib/idb.ts`, `public/sw.js` | Implemented; keep existing exam-invariant tests passing |
+| Database migration | `supabase/migrations/007_profiles_auth_and_settings.sql` | Prepared, not run; preflight/backup required |
+| README | `README.md` | Maintained |
 
 ## 1. Local setup
 
@@ -91,38 +82,57 @@ Copy the example file and fill in real values:
 cp .env.example .env.local
 ```
 
-| Variable | Source |
-|----------|--------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Project Settings → API (server-only!) |
-| `ADMIN_PASSWORD` | Any strong password (single admin login) |
-| `SESSION_SECRET` | `openssl rand -hex 32` |
-| `CRON_SECRET` | `openssl rand -hex 32` |
+| Variable | Purpose |
+|----------|---------|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL; the only Supabase setting exposed to the browser |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only PostgreSQL access; never expose or prefix with `NEXT_PUBLIC_` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Nodemailer SMTP delivery for OTP messages |
+| `OTP_HMAC_SECRET`, `RATE_LIMIT_HMAC_SECRET` | Separate server-side HMAC keys; each must be at least 32 characters |
+| `SESSION_SECRET` | Signed profile-session cookies; generate with `openssl rand -hex 32` |
+| `ADMIN_SLUG` | Optional, server-only secret route segment; generate with `openssl rand -hex 32`. Blank disables the admin portal. |
+| `CRON_SECRET` | Protects the expired-session finalizer; generate with `openssl rand -hex 32` |
+
+Do not commit `.env.local` or publish the generated `ADMIN_SLUG`. It appears in
+admin-only request URLs by design, but must not be placed in public navigation,
+metadata, a sitemap, or `NEXT_PUBLIC_` configuration.
 
 ### Database
-1. Go to your Supabase project → SQL Editor.
-2. Paste the entire contents of `supabase/schema.sql` and run it.
-3. This creates all six tables with **RLS enabled and no public policies** — all access is via server-side Next.js routes using the service-role key.
+Use the migration and production-safety instructions in §2. Do not apply
+migration 007 or change production until the stated preflight prerequisites are
+cleared.
 
 ### Run dev
 ```bash
 npm run dev
 ```
-Open http://localhost:3000. Admin login: http://localhost:3000/admin/login with `ADMIN_PASSWORD`.
+Open http://localhost:3000. Students can sign up at `/signup` or sign in at
+`/login`. The admin portal is disabled until a strong `ADMIN_SLUG` is configured;
+then open `/<ADMIN_SLUG>/login` and sign in with an active admin profile. No
+default admin is created: provision the initial `profiles.role = 'admin'` account
+through the reviewed, one-time `supabase/ops/002_seed_admin_TEMPLATE.sql` after
+migration 007 is applied. Generate a bcryptjs cost-12 hash locally; never put a
+plaintext password or filled template in Git.
 
 ### Typecheck & tests
 ```bash
 npx tsc --noEmit        # typecheck
-npm run test            # vitest (parser + shuffle)
+npm run test            # Vitest unit tests
 npm run build           # production build (must pass with no type errors)
 ```
 
-## 2. Supabase setup
+## 2. Supabase setup and migration safety
 
-Run `supabase/schema.sql` in the SQL Editor. It enables Row Level Security on
-`students`, `courses`, `questions`, `course_assignments`, `test_sessions`, and
-`test_results` with **no public policies** — the browser never talks to Supabase
-directly.
+Use Supabase PostgreSQL with Row Level Security; the browser never connects
+directly to the database, and the app does not use Supabase Auth. Existing
+deployments must not re-run the base `schema.sql` or any destructive migration.
+Test ordered migrations on a restored copy, export relevant tables, create a
+fresh backup, and review rollback SQL before applying a change. Migration `006`
+deletes session/result data and must never be run. Migration `007` is prepared
+locally and remains unapplied; production preflight (including review of the
+flagged overdue sessions) and a fresh backup are prerequisites. The additive
+safe-disable script is `supabase/ops/003_disable_profile_auth_safe_rollback.sql`;
+it preserves new data and must only be used after the previous application
+version is restored. It is not a schema-drop script.
 
 ### Optional: pg_cron (auto-finalize every minute)
 Vercel Hobby cron is daily-only. For reliable auto-grading of students who
@@ -133,28 +143,40 @@ disconnect and never return, enable pg_cron in Supabase and uncomment the
 Without pg_cron, expiry is still handled because `finalizeExpiredSessions()` runs
 on dashboard loads, session loads, and admin results/live-monitor loads.
 
-## 3. Vercel deployment (free)
+## 3. Existing Vercel project
 
-1. Push this repo to GitHub.
-2. In Vercel: **Add New Project** → import the GitHub repo → **Deploy**.
-3. In Vercel project **Settings → Environment Variables**, add all variables from
-   `.env.example` (Production + Preview + Development).
-4. Redeploy.
-5. After deploy, run `supabase/schema.sql` against your Supabase project (the
-   same DB used by the env `NEXT_PUBLIC_SUPABASE_URL`).
-6. Optionally configure **Vercel Cron** (Project Settings → Cron) to hit
-   `GET /api/cron/finalize?secret=CRON_SECRET` once daily, or set up pg_cron
-   on Supabase to run every minute.
+Do not create another Vercel project. Push the repository to GitHub and update
+the existing linked project. If project access or domain settings are denied,
+resolve the existing project's team permissions rather than creating a new one.
 
-### Verify
-- Open your Vercel URL → /admin/login → sign in with `ADMIN_PASSWORD`.
-- Create a course, add questions, create students, assign courses.
-- Open the site in two browsers/devices as two students and start the same course
-  — question and option order should differ.
+1. In the existing project's **Settings → Environment Variables**, add the
+   values from `.env.example` for the appropriate environments.
+2. Redeploy only after configuration and local tests/build are ready.
+3. The requested hostname is `graciouscbt.vercel.app`; assign it to the existing
+   project in **Settings → Domains** when authorized. Do not change a different
+   project or deploy a parallel app.
+4. Do not apply database migrations as part of deployment. Follow the separate
+   backup, preflight, review, and rollback process above.
+5. Optionally configure Vercel Cron or Supabase pg_cron for
+   `GET /api/cron/finalize` using `CRON_SECRET`; never put the actual secret in a
+   public query, document, or client bundle.
+
+### Verify before any production switch
+- With `ADMIN_SLUG` unset, every secret-admin route returns 404.
+- With a strong `ADMIN_SLUG` configured, wrong slugs return 404 and the exact
+  slug's login is still protected by active DB-backed admin-profile auth.
+- `/admin`, `/admin/login`, and `/api/admin/*` return 404; every `/api/manage/*`
+  request rejects unauthenticated/non-admin users.
+- Test email OTP signup, legacy-account completion, password reset, student
+  access, and feedback against a non-production database and SMTP account.
+- Run exams on two clients and check timer, heartbeat, autosave, offline pause,
+  auto-submit, results, and feedback before the production switch.
+- Load-test at 100/300/500 concurrent students and 1,000 if feasible before
+  claiming the concurrency targets are met.
 
 ## 4. Pre-exam checklist
 
-- [ ] Students created (single or bulk) and credentials printed/downloaded as CSV
+- [ ] Signup OTP and legacy completion tested; verified self-signups appear in admin and can be assigned
 - [ ] Courses created with correct `duration_minutes`, `questions_per_test`,
       `pass_mark_percent`, `max_attempts`, `max_pause_minutes`
 - [ ] Questions uploaded via the text parser; preview shows valid (green) /
@@ -163,6 +185,8 @@ on dashboard loads, session loads, and admin results/live-monitor loads.
 - [ ] Tested on two devices at the same time — confirm shuffles differ
 - [ ] Tested auto-submit: set a 1-minute timer, let it expire, confirm result
       appears in admin as `auto_timeout`
+- [ ] Confirmed the accessible final-five-minute warning appears while the timer
+      continues normally and does not add extra time
 - [ ] Tested offline: DevTools "Offline" mid-test → overlay appears, timer
       freezes, answering locked; back online → timer resumes, no answers lost
 - [ ] Confirmed `npm run build` passes with no type errors
@@ -170,12 +194,13 @@ on dashboard loads, session loads, and admin results/live-monitor loads.
 
 ## 5. Key design decisions (reliability over extras)
 
-- **Server-authoritative everything**: correct answers, PIN hashes, shuffle
-  orders, timer end time, pause credit, and grading all live only on the server.
+- **Server-authoritative everything**: correct answers, credential hashes,
+  question order, timer end time, pause credit, and grading live on the server.
   The client never receives `correct_option` before submission.
-- **Shuffled per session**: question order AND option order are Fisher-Yates
-  shuffled (crypto.getRandomValues) at session start and stored in
-  `test_sessions`, so refresh/reconnect restores the identical test.
+- **Question order only is shuffled** per session and stored so refresh/reconnect
+  restores the same test. Option labels and text remain in their entered A–D order.
+- **Final five-minute warning**: an accessible notice appears while an active
+  timer has 1–300 seconds remaining. It is warning-only; it never extends time.
 - **Offline pause**: heartbeat every 15s; a gap > 45s counts as a disconnect.
   Pause credit is computed server-side and capped at `max_pause_minutes`
   (default 20) so repeated airplane-mode toggles can't freeze the clock forever.
@@ -188,24 +213,27 @@ on dashboard loads, session loads, and admin results/live-monitor loads.
   static shell (never API data).
 - **Rate-limited login** for both admin and student portals.
 
-## 6. Acceptance criteria (all verified)
+## 6. Verification status and acceptance checklist
 
-- A student can only log in with admin-created credentials and sees only their
-  assigned, open courses.
-- Changing a course's duration in admin changes the timer for subsequently
-  started tests (already-started sessions keep their original `ends_at`).
-- Two students starting the same course simultaneously see different question
-  and option orders.
-- Refreshing mid-test restores the same shuffled test, saved answers, and
-  correct remaining time.
-- Closing the browser then logging in later resumes the same session with pause
-  credited (within the allowance).
-- A student who stays offline past the allowance plus remaining time is
-  auto-graded from saved answers and appears as `auto_timeout`.
-- Admin sees each student's score, percentage, pass/fail, and per-question
-  breakdown immediately after submission, and can export CSV.
-- Network inspection of the test page never reveals correct answers before
-  submission.
-- The §6 sample line parses correctly; malformed lines produce readable errors
-  instead of crashes.
-- `npm run build` passes with no type errors.
+Feature code is implemented locally, but a successful local build is not proof
+of production readiness. Live SMTP/database integration, production migration,
+secret-route deployment, and concurrency/load targets remain to be verified.
+
+- [ ] Signup OTP, legacy-account completion, and password reset work end-to-end.
+- [ ] Each student sees only assigned, open courses; username uniqueness is
+      case-insensitive after trimming.
+- [ ] Student management reads profiles; activation updates both profile and
+      legacy identity row, while approved hard deletion cascades as documented.
+- [ ] Course duration applies to new sessions; active sessions keep their saved
+      server-side end time.
+- [ ] Question order varies by session; options A–D retain their entered order.
+- [ ] Refresh/reconnect restores the session, saved answers, and remaining time.
+- [ ] Offline pause credit is bounded; autosave, heartbeat, abandon, and
+      auto-submit are verified with real clients.
+- [ ] Results, CSV export, student-owned feedback, and admin feedback review are
+      tested (admin feedback review is not implemented yet).
+- [ ] Correct answers are never returned to the test client before submission.
+- [ ] Secret admin routing passes the 404, no-slug-leak, and DB-backed-auth tests.
+- [ ] Load tests at 100/300/500 concurrent students and 1,000 if feasible meet
+      the agreed request budget; do not claim this until measured.
+- [ ] `npm run test` and `npm run build` pass after the latest change.

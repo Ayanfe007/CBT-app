@@ -1,30 +1,34 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
-import { STUDENT_SESSION_COOKIE, ADMIN_SESSION_COOKIE } from '@/lib/auth/cookie';
+import { PROFILE_SESSION_COOKIE } from '@/lib/auth/cookie';
 
-let SECRET: Uint8Array | null = null;
+let secretCache: Uint8Array | null = null;
 
 function getSecret(): Uint8Array {
-  if (!SECRET) {
-    if (!process.env.SESSION_SECRET) {
-      throw new Error('SESSION_SECRET is required');
-    }
-    SECRET = new TextEncoder().encode(process.env.SESSION_SECRET);
+  if (!secretCache) {
+    const secret = process.env.SESSION_SECRET;
+    if (!secret || secret.length < 32) return new Uint8Array();
+    secretCache = new TextEncoder().encode(secret);
   }
-  return SECRET;
+  return secretCache;
 }
 
-async function verifyToken(token: string | undefined, cookieName: string) {
-  if (!token) {
-    console.log(`[middleware] No ${cookieName} cookie`);
-    return null;
-  }
+async function verifyProfileToken(token: string | undefined) {
+  if (!token) return null;
+  const secret = getSecret();
+  if (secret.length === 0) return null;
+
   try {
-    const { payload } = await jwtVerify(token, getSecret());
-    console.log(`[middleware] Verified ${cookieName}:`, payload);
-    return payload as { role?: string; sub?: string };
-  } catch (err: any) {
-    console.log(`[middleware] Failed to verify ${cookieName}:`, err.message);
+    const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
+    if (
+      typeof payload.sub !== 'string' ||
+      (payload.role !== 'student' && payload.role !== 'admin') ||
+      !Number.isInteger(payload.sv)
+    ) {
+      return null;
+    }
+    return { role: payload.role as 'student' | 'admin' };
+  } catch {
     return null;
   }
 }
@@ -32,7 +36,18 @@ async function verifyToken(token: string | undefined, cookieName: string) {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Never run on static assets or API routes
+  // Retire the public legacy admin surface regardless of cookie state.
+  if (
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/api/admin' ||
+    pathname.startsWith('/api/admin/')
+  ) {
+    return new NextResponse(null, { status: 404 });
+  }
+
+  // Edge middleware never imports or calls the service-role Supabase client.
+  // Protected page loaders and every API handler perform the DB-backed check.
   if (
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/favicon.ico') ||
@@ -41,48 +56,25 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const adminCookie = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
-  const studentCookie = request.cookies.get(STUDENT_SESSION_COOKIE)?.value;
+  const profile = await verifyProfileToken(
+    request.cookies.get(PROFILE_SESSION_COOKIE)?.value
+  );
+  const isStudent = profile?.role === 'student';
 
-  const admin = await verifyToken(adminCookie, ADMIN_SESSION_COOKIE);
-  const student = await verifyToken(studentCookie, STUDENT_SESSION_COOKIE);
-
-  const isAdminArea = pathname === '/admin' || pathname.startsWith('/admin/');
   const isStudentArea =
     pathname === '/dashboard' ||
     pathname.startsWith('/test/') ||
     pathname.startsWith('/result/');
 
-  // Admin routes
-  if (isAdminArea) {
-    if (pathname === '/admin/login') {
-      if (admin?.role === 'admin') {
-        return NextResponse.redirect(new URL('/admin', request.url));
-      }
-      return NextResponse.next();
-    }
-    if (admin?.role !== 'admin') {
-      console.log(`[middleware] Redirecting to /admin/login from ${pathname}`);
-      return NextResponse.redirect(new URL('/admin/login', request.url));
-    }
-    return NextResponse.next();
+
+  if (isStudentArea && !isStudent) {
+    return NextResponse.redirect(
+      new URL(`/login?redirect=${encodeURIComponent(pathname)}`, request.url)
+    );
   }
 
-  // Student routes
-  if (isStudentArea) {
-    if (student?.role !== 'student') {
-      console.log(`[middleware] Redirecting to /login from ${pathname} (student=${!!student}, role=${student?.role})`);
-      return NextResponse.redirect(new URL(`/login?redirect=${encodeURIComponent(pathname)}`, request.url));
-    }
-    return NextResponse.next();
-  }
-
-  // If already logged in and hits /login, redirect to dashboard
-  if (pathname === '/login') {
-    if (student?.role === 'student') {
-      return NextResponse.redirect(new URL('/dashboard', request.url));
-    }
-    return NextResponse.next();
+  if (pathname === '/login' && isStudent) {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
   return NextResponse.next();
@@ -91,6 +83,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     '/admin/:path*',
+    '/api/admin/:path*',
     '/dashboard/:path*',
     '/test/:path*',
     '/result/:path*',

@@ -1,68 +1,91 @@
-import { z } from 'zod';
 import { compare } from 'bcryptjs';
 import { NextResponse } from 'next/server';
+import { createProfileSession } from '@/lib/auth/sessions';
+import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { createStudentSession } from '@/lib/auth/sessions';
-import { rateLimit } from '@/lib/rate-limit';
-import { studentLoginSchema } from '@/lib/validators';
-
-if (!process.env.SESSION_SECRET) {
-  throw new Error('SESSION_SECRET is required');
-}
+import { profileLoginSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function requestIp(req: Request): string {
+  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+    || req.headers.get('x-real-ip')?.trim()
+    || 'unknown';
+}
+
+function rateLimitResponse(resetAt: number) {
+  const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+  return NextResponse.json(
+    { error: 'Too many attempts. Try again later.' },
+    { status: 429, headers: { 'Retry-After': String(retryAfter) } }
+  );
+}
 
 export async function POST(req: Request) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
-  const { allowed } = rateLimit(`student-login:${ip}`, { max: 20, windowMs: 60 * 1000 });
-  if (!allowed) {
-    return NextResponse.json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
-  }
-
   let body: unknown;
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json(
-      { error: 'Invalid JSON body.' },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
 
-  console.log('[student-login] received body keys:', Object.keys(body ?? {}));
-
-  const parsed = studentLoginSchema.safeParse(body);
+  const parsed = profileLoginSchema.safeParse(body);
   if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
-    console.log('[student-login] zod validation failed:', issues);
-    return NextResponse.json(
-      { error: 'Validation failed.', issues },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: 'Enter a valid username and password.' }, { status: 400 });
   }
 
-  const { loginId, pin } = parsed.data;
+  const { username, password } = parsed.data;
+  try {
+    const ipLimit = await consumeDatabaseRateLimit({
+      identity: `student-login:ip:${requestIp(req)}`,
+      maxRequests: 20,
+      windowSeconds: 60 * 60,
+    });
+    if (!ipLimit.allowed) return rateLimitResponse(ipLimit.resetAt);
 
-  const { data: student, error } = await supabaseAdmin
-    .from('students')
-    .select('id, pin_hash, is_active')
-    .eq('login_id', loginId)
-    .maybeSingle();
+    const usernameLimit = await consumeDatabaseRateLimit({
+      identity: `student-login:username:${username}`,
+      maxRequests: 10,
+      windowSeconds: 15 * 60,
+    });
+    if (!usernameLimit.allowed) return rateLimitResponse(usernameLimit.resetAt);
 
-  if (error) {
-    console.log('[student-login] supabase error:', error.message);
-    return NextResponse.json({ error: 'Invalid login ID or PIN.' }, { status: 401 });
+    const { data: profile, error } = await supabaseAdmin
+      .from('profiles')
+      .select('id, password_hash, is_active, role, session_version, email_verified_at')
+      .eq('username', username)
+      .maybeSingle();
+
+    if (error) {
+      return NextResponse.json({ error: 'Login is temporarily unavailable.' }, { status: 503 });
+    }
+    if (!profile || profile.role !== 'student' || profile.is_active !== true) {
+      return NextResponse.json({ error: 'Invalid username or password.' }, { status: 401 });
+    }
+    if (!profile.password_hash) {
+      return NextResponse.json({
+        code: 'ACCOUNT_COMPLETION_REQUIRED',
+        error: 'Complete your student account before signing in.',
+      }, { status: 409 });
+    }
+    if (!profile.email_verified_at) {
+      return NextResponse.json({ error: 'Verify your email before signing in.' }, { status: 403 });
+    }
+
+    const validPassword = await compare(password, profile.password_hash);
+    if (!validPassword) {
+      return NextResponse.json({ error: 'Invalid username or password.' }, { status: 401 });
+    }
+
+    await createProfileSession({
+      profileId: profile.id,
+      role: 'student',
+      sessionVersion: profile.session_version,
+    });
+
+    return NextResponse.json({ ok: true, studentId: profile.id });
+  } catch {
+    return NextResponse.json({ error: 'Login is temporarily unavailable.' }, { status: 503 });
   }
-
-  if (!student || !student.is_active) {
-    return NextResponse.json({ error: 'Invalid login ID or PIN.' }, { status: 401 });
-  }
-
-  const valid = await compare(pin, student.pin_hash);
-  if (!valid) {
-    return NextResponse.json({ error: 'Invalid login ID or PIN.' }, { status: 401 });
-  }
-
-  await createStudentSession(student.id);
-  return NextResponse.json({ ok: true, studentId: student.id });
 }

@@ -4,8 +4,8 @@
  * Versioned cache name; old workers are replaced on activate.
  */
 
-const SHELL_CACHE = 'cbt-shell-v2';
-const SHELL_URLS = ['/', '/login', '/dashboard', '/admin/login'];
+const SHELL_CACHE = 'cbt-shell-v3';
+const SHELL_URLS = ['/', '/login', '/dashboard', '/signup'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

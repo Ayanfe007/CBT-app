@@ -14,6 +14,10 @@ import {
   type SessionCache,
 } from '@/lib/idb';
 import { isOfflineDisabled } from '@/lib/shutdown';
+import {
+  FINAL_FIVE_MINUTES_SECONDS,
+  isInFinalFiveMinutes,
+} from '@/lib/timer-warning';
 
 type OptionLetter = 'A' | 'B' | 'C' | 'D';
 
@@ -603,7 +607,9 @@ export default function TestPage() {
 
   const mins = Math.floor(timeRemaining / 60);
   const secs = timeRemaining % 60;
-  const isCritical = timeRemaining <= 5 * 60;
+  const isCritical = timeRemaining <= FINAL_FIVE_MINUTES_SECONDS;
+  const showFiveMinuteWarning =
+    status === 'active' && !isPaused && isInFinalFiveMinutes(timeRemaining);
   const timerClassName = isCritical
     ? 'px-4 py-2 rounded-lg font-bold text-red-700 border border-red-300 animate-pulse bg-red-50'
     : 'px-4 py-2 rounded-lg font-bold text-slate-700 border border-slate-300 bg-white';
@@ -727,6 +733,17 @@ export default function TestPage() {
               .padStart(2, '0')}
           </div>
         </div>
+
+        {showFiveMinuteWarning && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+          >
+            <span className="font-semibold">Five minutes or less remain.</span>{' '}
+            Keep working and submit before the timer reaches zero.
+          </div>
+        )}
 
         {submitMessage && (
           <div className="mb-4 p-3 rounded bg-blue-50 text-blue-700 text-sm border border-blue-100">

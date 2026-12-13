@@ -18,16 +18,67 @@ export const pinSchema = z
   .trim()
   .regex(/^\d{6}$/, 'PIN must be exactly 6 digits');
 
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Enter a valid email address')
+  .max(254, 'Email address is too long');
+
+export const passwordSchema = z
+  .string()
+  .min(12, 'Password must be at least 12 characters')
+  .max(128, 'Password must be at most 128 characters');
+
+export const signupRequestSchema = z.object({
+  email: emailSchema,
+  username: loginIdSchema,
+  fullName: z.string().trim().min(2).max(120),
+});
+
+export const signupVerifySchema = signupRequestSchema.extend({
+  code: z.string().regex(/^\d{6}$/, 'Code must be exactly 6 digits'),
+  password: passwordSchema,
+});
+
+export const legacyCompletionRequestSchema = z.object({
+  username: loginIdSchema,
+  pin: pinSchema,
+  email: emailSchema,
+});
+
+export const otpPasswordResetSchema = z.object({
+  email: emailSchema,
+  code: z.string().regex(/^\d{6}$/, 'Code must be exactly 6 digits'),
+  password: passwordSchema,
+});
+
 export const studentLoginSchema = z.object({
   loginId: loginIdSchema,
   pin: pinSchema,
 });
 
+export const profileLoginSchema = z.object({
+  username: loginIdSchema,
+  password: z.string().min(1).max(128),
+});
+
 export type StudentLoginInput = z.infer<typeof studentLoginSchema>;
+export type ProfileLoginInput = z.infer<typeof profileLoginSchema>;
 
 /** Shared schema for starting a test. Used by both dashboard client and /api/test/start route. */
 export const startTestSchema = z.object({
   courseId: z.string().uuid('Invalid course ID'),
 });
 
+export const testFeedbackSchema = z.object({
+  sessionId: z.string().uuid('Invalid session ID'),
+  rating: z.number().int().min(1).max(5).nullable().optional(),
+  comment: z.string().trim().max(2000).optional(),
+}).refine(
+  (input) => input.rating != null || Boolean(input.comment),
+  'Give a rating or enter a comment.'
+);
+
 export type StartTestInput = z.infer<typeof startTestSchema>;
+export type TestFeedbackInput = z.infer<typeof testFeedbackSchema>;

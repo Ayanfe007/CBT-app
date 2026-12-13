@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { studentLoginSchema } from '@/lib/validators';
+import { profileLoginSchema } from '@/lib/validators';
 
 export default function LoginPage() {
   const [error, setError] = useState('');
@@ -32,11 +32,11 @@ export default function LoginPage() {
     setLoading(true);
 
     const formData = new FormData(e.currentTarget as HTMLFormElement);
-    const loginId = (formData.get('loginId') as string).trim().toLowerCase();
-    const pin = (formData.get('pin') as string).trim();
+    const username = (formData.get('username') as string).trim().toLowerCase();
+    const password = formData.get('password') as string;
 
-    // Client-side validation using shared schema
-    const parsed = studentLoginSchema.safeParse({ loginId, pin });
+    // Client-side validation using the same schema as the server.
+    const parsed = profileLoginSchema.safeParse({ username, password });
     if (!parsed.success) {
       const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('. ');
       setError(issues || 'Invalid request.');
@@ -48,12 +48,12 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/student/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loginId, pin }),
+        body: JSON.stringify({ username, password }),
       });
       const json = await res.json();
 
       if (!res.ok) {
-        setError(json.error || 'Invalid login ID or PIN.');
+        setError(json.error || 'Invalid username or password.');
         return;
       }
 
@@ -86,12 +86,12 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="loginId" className="block text-sm font-medium text-slate-700">
-              Login ID (matric / reg number)
+            <label htmlFor="username" className="block text-sm font-medium text-slate-700">
+              Username
             </label>
             <input
-              id="loginId"
-              name="loginId"
+              id="username"
+              name="username"
               type="text"
               required
               autoComplete="username"
@@ -99,15 +99,15 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label htmlFor="pin" className="block text-sm font-medium text-slate-700">
-              PIN
+            <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+              Password
             </label>
             <input
-              id="pin"
-              name="pin"
+              id="password"
+              name="password"
               type="password"
               required
-              maxLength={6}
+              maxLength={128}
               autoComplete="current-password"
               className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
             />
@@ -122,9 +122,11 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="mt-6 text-sm text-center text-slate-500">
-          Your login ID and PIN were given to you by the admin. PINs are 6 digits.
-        </p>
+        <div className="mt-6 space-y-2 text-center text-sm">
+          <p><a href="/forgot-password" className="text-blue-700 hover:underline">Forgot password?</a></p>
+          <p><a href="/complete-account" className="text-blue-700 hover:underline">Complete an existing student account</a></p>
+          <p className="text-slate-500">New student? <a href="/signup" className="text-blue-700 hover:underline">Create an account</a></p>
+        </div>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { cookies } from 'next/headers';
-import { STUDENT_SESSION_COOKIE, cookieOptions } from '@/lib/auth/cookie';
+import { PROFILE_SESSION_COOKIE, cookieOptions } from '@/lib/auth/cookie';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ export async function GET() {
   const student = await verifyStudentSession();
   if (!student) {
     const cookieStore = await cookies();
-    cookieStore.set(STUDENT_SESSION_COOKIE, '', {
+    cookieStore.set(PROFILE_SESSION_COOKIE, '', {
       ...cookieOptions(0),
       maxAge: 0,
     });

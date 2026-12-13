@@ -197,15 +197,16 @@ export async function forceSubmit(sessionId: string) {
 }
 
 export async function extendTime(sessionId: string, minutes: number) {
-  const session = await getSession(sessionId);
-  if (!session) throw new Error('Session not found');
-  const endsAt = new Date(session.ends_at ?? new Date()).getTime() + minutes * 60 * 1000;
-  const { error } = await supabaseAdmin
-    .from('test_sessions')
-    .update({ ends_at: new Date(endsAt).toISOString() })
-    .eq('id', sessionId);
-  if (error) throw error;
-  return { endsAt: new Date(endsAt).toISOString() };
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) {
+    throw new Error('Extension must be between 1 and 60 minutes.');
+  }
+  const { data, error } = await supabaseAdmin.rpc('extend_test_session_time', {
+    p_session_id: sessionId,
+    p_minutes: minutes,
+  });
+  if (error) throw new Error(error.message || 'Could not extend the session.');
+  if (!data) throw new Error('Session not found or already submitted.');
+  return { endsAt: data as string };
 }
 
 export async function resetAttempt(sessionId: string) {
