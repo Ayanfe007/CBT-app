@@ -25,10 +25,19 @@ export const emailSchema = z
   .email('Enter a valid email address')
   .max(254, 'Email address is too long');
 
+// Password reset and legacy-account completion keep their existing 12-character policy.
 export const passwordSchema = z
   .string()
   .min(12, 'Password must be at least 12 characters')
   .max(128, 'Password must be at most 128 characters');
+
+export const signupPasswordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters.')
+  .max(128, 'Password must be at most 128 characters.')
+  .regex(/[A-Z]/, 'Add at least one uppercase letter.')
+  .regex(/[a-z]/, 'Add at least one lowercase letter.')
+  .regex(/[0-9]/, 'Add at least one number.');
 
 export const signupRequestSchema = z.object({
   email: emailSchema,
@@ -36,9 +45,16 @@ export const signupRequestSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
 });
 
-export const signupVerifySchema = signupRequestSchema.extend({
-  code: z.string().regex(/^\d{6}$/, 'Code must be exactly 6 digits'),
-  password: passwordSchema,
+export const signupCodeVerifySchema = signupRequestSchema.extend({
+  code: z.string().regex(/^\d{6}$/, 'Enter the six-digit verification code.'),
+});
+
+export const signupCreateSchema = signupRequestSchema.extend({
+  password: signupPasswordSchema,
+  confirmPassword: z.string().max(128, 'Confirmation must be at most 128 characters.'),
+}).refine((input) => input.password === input.confirmPassword, {
+  path: ['confirmPassword'],
+  message: 'Passwords do not match.',
 });
 
 export const legacyCompletionRequestSchema = z.object({
@@ -49,7 +65,7 @@ export const legacyCompletionRequestSchema = z.object({
 
 export const otpPasswordResetSchema = z.object({
   email: emailSchema,
-  code: z.string().regex(/^\d{6}$/, 'Code must be exactly 6 digits'),
+  code: z.string().regex(/^\d{6}$/, 'Code must be exactly six digits'),
   password: passwordSchema,
 });
 

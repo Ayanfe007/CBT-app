@@ -1,11 +1,8 @@
-import { randomInt } from 'node:crypto';
-import { hash } from 'bcryptjs';
 import { NextResponse } from 'next/server';
-import { createProfileSession } from '@/lib/auth/sessions';
 import { consumeOtpChallenge } from '@/lib/auth/otp-db';
+import { issueSignupVerificationCookie } from '@/lib/auth/signup-verification';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
-import { supabaseAdmin } from '@/lib/supabase/admin';
-import { signupVerifySchema } from '@/lib/validators';
+import { signupCodeVerifySchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,12 +29,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
 
-  const parsed = signupVerifySchema.safeParse(body);
+  const parsed = signupCodeVerifySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Check the username, name, email, code, and password.' }, { status: 400 });
+    return NextResponse.json({ error: 'Check your details and enter the six-digit code.' }, { status: 400 });
   }
 
-  const { email, username, fullName, code, password } = parsed.data;
+  const { email, username, fullName, code } = parsed.data;
   try {
     const ipLimit = await consumeDatabaseRateLimit({
       identity: `signup-verify:ip:${requestIp(req)}`,
@@ -58,32 +55,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid or expired verification code.' }, { status: 400 });
     }
 
-    const passwordHash = await hash(password, 12);
-    const shadowPin = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    const shadowPinHash = await hash(shadowPin, 10);
-    const { data: profileId, error } = await supabaseAdmin.rpc('create_student_profile', {
-      p_username: username,
-      p_full_name: fullName,
-      p_email: email,
-      p_password_hash: passwordHash,
-      p_shadow_pin_hash: shadowPinHash,
+    await issueSignupVerificationCookie({ email, username, fullName });
+    return NextResponse.json({
+      ok: true,
+      message: 'Email verified. Now create your password.',
     });
-
-    if (error || typeof profileId !== 'string') {
-      if (error?.code === '23505') {
-        return NextResponse.json({ error: 'That username or email is already in use.' }, { status: 409 });
-      }
-      return NextResponse.json({ error: 'Account creation is temporarily unavailable.' }, { status: 503 });
-    }
-
-    await createProfileSession({
-      profileId,
-      role: 'student',
-      sessionVersion: 0,
-    });
-
-    return NextResponse.json({ ok: true, studentId: profileId });
   } catch {
-    return NextResponse.json({ error: 'Account creation is temporarily unavailable.' }, { status: 503 });
+    return NextResponse.json({ error: 'Code verification is temporarily unavailable.' }, { status: 503 });
   }
 }

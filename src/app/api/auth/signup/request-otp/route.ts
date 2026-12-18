@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sendOtpEmail } from '@/lib/email/mailer';
 import { issueOtpChallenge } from '@/lib/auth/otp-db';
+import { clearSignupVerificationCookie } from '@/lib/auth/signup-verification';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { signupRequestSchema } from '@/lib/validators';
@@ -37,6 +38,9 @@ export async function POST(req: Request) {
 
   const { email, username, fullName } = parsed.data;
   try {
+    // A fresh signup request invalidates any prior verified-email state.
+    await clearSignupVerificationCookie();
+
     const ipLimit = await consumeDatabaseRateLimit({
       identity: `signup-otp:ip:${requestIp(req)}`,
       maxRequests: 20,

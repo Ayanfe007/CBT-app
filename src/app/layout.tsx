@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import SWRegistration from '@/components/sw-registration';
 
 export const metadata: Metadata = {
-  title: 'CBT — Computer-Based Testing',
-  description: 'Admin-controlled computer-based testing for schools',
+  title: 'Gracious CBT App — Smart Exams. Better Future.',
+  description: 'A secure, reliable online examination platform for students and schools.',
 };
 
 export default function RootLayout({

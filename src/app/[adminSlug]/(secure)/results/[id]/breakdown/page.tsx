@@ -1,5 +1,7 @@
 import ResultsBreakdownPage from '@/components/admin/pages/ResultsBreakdownPage';
 
+export const dynamic = 'force-dynamic';
+
 export default function SecretAdminResultsBreakdownPage({
   params,
 }: {

@@ -303,12 +303,15 @@ export async function finalizeExpiredSessions(): Promise<{
   const now = new Date();
 
   // Fetch all in-progress sessions with their courses.
-  const { data: sessions } = await supabaseAdmin
+  const { data: sessions, error: sessionsError } = await supabaseAdmin
     .from('test_sessions')
     .select('*, courses(max_pause_minutes, duration_minutes, pass_mark_percent, abandon_after_minutes)')
     .is('submitted_at', null)
-    .order('starts_at', { ascending: true });
+    .order('started_at', { ascending: true });
 
+  if (sessionsError) {
+    throw new Error(`Could not fetch in-progress sessions for finalization: ${sessionsError.message}`);
+  }
   if (!sessions) return { expired: 0, abandoned: 0, graded: 0, results: [] };
 
   let abandonedCount = 0;

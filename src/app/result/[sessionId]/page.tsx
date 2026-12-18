@@ -6,6 +6,8 @@ import { redirect } from 'next/navigation';
 import CourseStartButton from '@/app/dashboard/course-start-button';
 import FeedbackForm from './feedback-form';
 
+export const dynamic = 'force-dynamic';
+
 interface ReviewItem {
   questionNumber: number;
   questionText: string;

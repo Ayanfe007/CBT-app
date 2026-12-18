@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { startTestSchema } from './validators';
+import {
+  signupCodeVerifySchema,
+  signupCreateSchema,
+  signupPasswordSchema,
+  startTestSchema,
+} from './validators';
 
 describe('startTestSchema', () => {
   it('accepts a valid UUID courseId', () => {
@@ -61,5 +66,50 @@ describe('countCompletedAttempts (excludes abandoned)', () => {
   it('returns 0 when no sessions submitted', () => {
     const sessions = [{ submitted_at: null, submit_type: null }];
     expect(countCompletedAttempts(sessions)).toBe(0);
+  });
+});
+
+describe('signup validation', () => {
+  const details = {
+    email: 'student@example.com',
+    username: 'student7',
+    fullName: 'Student Example',
+  };
+
+  it('accepts a six-digit code while preserving leading zeroes', () => {
+    const result = signupCodeVerifySchema.safeParse({ ...details, code: '004219' });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a code that is not exactly six digits', () => {
+    expect(signupCodeVerifySchema.safeParse({ ...details, code: '04219' }).success).toBe(false);
+  });
+
+  it('accepts an eight-character password with upper, lower, and numeric characters', () => {
+    expect(signupPasswordSchema.safeParse('Abcdefg1').success).toBe(true);
+  });
+
+  it.each(['Abcde1', 'abcdefg1', 'ABCDEFG1', 'Abcdefgh'])('rejects a password missing a required rule: %s', (password) => {
+    expect(signupPasswordSchema.safeParse(password).success).toBe(false);
+  });
+
+  it('requires the confirmation to match the password', () => {
+    const result = signupCreateSchema.safeParse({
+      ...details,
+      password: 'Abcdefg1',
+      confirmPassword: 'Abcdefg2',
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path[0] === 'confirmPassword')).toBe(true);
+    }
+  });
+
+  it('accepts matching passwords that satisfy every rule', () => {
+    expect(signupCreateSchema.safeParse({
+      ...details,
+      password: 'Abcdefg1',
+      confirmPassword: 'Abcdefg1',
+    }).success).toBe(true);
   });
 });

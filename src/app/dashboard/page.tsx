@@ -4,6 +4,8 @@ import { finalizeExpiredSessions } from '@/lib/db/grading';
 import { redirect } from 'next/navigation';
 import CourseStartButton from './course-start-button';
 
+export const dynamic = 'force-dynamic';
+
 interface CourseWithStatus {
   id: string;
   course_code: string;
