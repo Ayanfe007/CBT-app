@@ -30,6 +30,12 @@ interface Question {
 interface SessionResponse {
   status: 'active' | 'finished';
   sessionId: string;
+  assessmentTitle?: string | null;
+  assessmentType?: 'test' | 'exam' | null;
+  selectedLevel?: number | null;
+  runMode?: 'exam' | 'test' | 'custom' | null;
+  selectedDurationMinutes?: number | null;
+  selectedQuestionCount?: number | null;
   endsAt: string | null;
   serverNow: string | null;
   questions: Question[];
@@ -69,6 +75,8 @@ export default function TestPage() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [timeRemaining, setTimeRemaining] = useState(0);
+  const [assessmentTitle, setAssessmentTitle] = useState('');
+  const [runMode, setRunMode] = useState<SessionResponse['runMode']>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [pausedSeconds, setPausedSeconds] = useState(0);
   const [submitMessage, setSubmitMessage] = useState('');
@@ -181,6 +189,8 @@ export default function TestPage() {
         return;
       }
 
+      setAssessmentTitle(serverData.assessmentTitle ?? '');
+      setRunMode(serverData.runMode ?? null);
       const loadedAnswers = serverData.answers || {};
       answersRef.current = loadedAnswers;
       answerSeqRef.current = serverData.answerSeqs || {};
@@ -721,9 +731,10 @@ export default function TestPage() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="text-lg font-bold text-slate-900">
-              Test in Progress
+              {assessmentTitle || 'Assessment in Progress'}
             </h1>
             <p className="text-sm text-slate-600">
+              {runMode && `${runMode === 'exam' ? 'Exam Mode' : runMode === 'test' ? 'Test Mode' : 'Custom Time'} · `}
               Question {currentIndex + 1} of {questions.length}
             </p>
           </div>

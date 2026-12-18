@@ -56,12 +56,12 @@ cbt-app/
 | Item | Location | Status |
 |------|----------|--------|
 | schema.sql + migration | `supabase/` | Done |
-| Parser, shuffle, auth, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 13 files / 70 tests |
+| Parser, shuffle, auth, assessment, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 17 files / 112 tests |
 | Admin portal pages | `src/app/[adminSlug]/` + `src/components/admin/pages/` | Local wrong/unset-slug 404, legacy-route 404, no public HTML leak, and build verified; live admin DB auth pending |
 | Admin management APIs | `src/app/api/manage/` | Implemented; DB-backed admin guard on each route |
 | Student: signup, login, dashboard, tests, results, feedback | `src/app/` | Implemented locally; live email/DB integration pending |
 | Offline pause / heartbeat / IndexedDB / service worker | `src/lib/idb.ts`, `public/sw.js` | Implemented; keep existing exam-invariant tests passing |
-| Database migration | `supabase/migrations/007_profiles_auth_and_settings.sql` | Prepared, not run; preflight/backup required |
+| Assessment options and attempt metadata | `supabase/migrations/009_assessment_options_and_attempt_config.sql`, `010_restrict_assessment_session_rpc.sql` | Applied to the connected Supabase project; additive, preserves existing attempts/results |
 | README | `README.md` | Maintained |
 
 ## 1. Local setup
@@ -97,9 +97,10 @@ admin-only request URLs by design, but must not be placed in public navigation,
 metadata, a sitemap, or `NEXT_PUBLIC_` configuration.
 
 ### Database
-Use the migration and production-safety instructions in §2. Do not apply
-migration 007 or change production until the stated preflight prerequisites are
-cleared.
+Use the migration and production-safety instructions in §2. On the connected
+production database, do not rerun either migration numbered 007 or run the
+historical destructive migrations. The assessment schema was added separately
+through migrations 009 and 010.
 
 ### Run dev
 ```bash
@@ -124,15 +125,20 @@ npm run build           # production build (must pass with no type errors)
 
 Use Supabase PostgreSQL with Row Level Security; the browser never connects
 directly to the database, and the app does not use Supabase Auth. Existing
-deployments must not re-run the base `schema.sql` or any destructive migration.
-Test ordered migrations on a restored copy, export relevant tables, create a
-fresh backup, and review rollback SQL before applying a change. Migration `006`
-deletes session/result data and must never be run. Migration `007` is prepared
-locally and remains unapplied; production preflight (including review of the
-flagged overdue sessions) and a fresh backup are prerequisites. The additive
-safe-disable script is `supabase/ops/003_disable_profile_auth_safe_rollback.sql`;
-it preserves new data and must only be used after the previous application
-version is restored. It is not a schema-drop script.
+deployments must not re-run the base `schema.sql` or blindly replay numbered
+SQL files. Test ordered changes on a restored copy, export relevant tables,
+create a fresh backup, and review rollback SQL before applying a change. The
+historical `006_delete_test_data.sql` and `007_delete_test_data.sql` scripts
+delete session/result data and must never be run. The historical
+`008_drop_old_columns.sql` drops question option columns required by this app
+and must not be run either. On the connected production database, the profile-
+auth tables are present; do not rerun migration `007_profiles_auth_and_settings`.
+The assessment configuration is additive and was applied separately through
+`009_assessment_options_and_attempt_config.sql`; `010_restrict_assessment_session_rpc.sql`
+limits the timer-start RPC to the server service role. The safe-disable script
+is `supabase/ops/003_disable_profile_auth_safe_rollback.sql`; it preserves new
+data and must only be used after the previous application version is restored.
+It is not a schema-drop script.
 
 ### Optional: pg_cron (auto-finalize every minute)
 Vercel Hobby cron is daily-only. For reliable auto-grading of students who

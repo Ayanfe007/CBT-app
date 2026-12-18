@@ -4,7 +4,7 @@ import Image from 'next/image';
 import type { ReactNode } from 'react';
 import PublicBrandPanel from './public-brand-panel';
 
-const colcompsSourceUrl = 'https://funaab.edu.ng/section/college-of-computing-sciences';
+const colcompsSourceUrl = 'https://funaab.edu.ng/funaab-completes-new-colcomps-building-awaits-commissioning/';
 
 type PublicAuthLayoutProps = {
   eyebrow: string;

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getAcademicLevelFromCourseCode } from '@/lib/assessment-rules';
 
 const courseSchema = z.object({
   course_code: z.string().min(1).optional(),
@@ -49,6 +50,9 @@ export async function PUT(
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid input.' }, { status: 400 });
   }
+  if (parsed.data.course_code && getAcademicLevelFromCourseCode(parsed.data.course_code) == null) {
+    return NextResponse.json({ error: 'Course code must contain one three- or four-digit course number, for example CHM 101.' }, { status: 400 });
+  }
   const { data, error } = await supabaseAdmin
     .from('courses')
     .update(parsed.data)
@@ -57,6 +61,28 @@ export async function PUT(
     .single();
   if (error || !data) {
     return NextResponse.json({ error: 'Course not found.' }, { status: 404 });
+  }
+
+  const defaultSettings: Record<string, number | boolean | null> = {};
+  if (parsed.data.duration_minutes != null) {
+    defaultSettings.exam_mode_duration_minutes = parsed.data.duration_minutes;
+    defaultSettings.test_mode_duration_minutes = parsed.data.duration_minutes;
+    defaultSettings.max_duration_minutes = parsed.data.duration_minutes;
+    defaultSettings.allow_custom_time = parsed.data.duration_minutes > 5;
+  }
+  if (Object.prototype.hasOwnProperty.call(parsed.data, 'questions_per_test')) {
+    const cap = parsed.data.questions_per_test;
+    defaultSettings.maximum_questions = cap != null && cap > 0 ? cap : null;
+  }
+  if (Object.keys(defaultSettings).length) {
+    const { error: settingsError } = await supabaseAdmin
+      .from('assessment_options')
+      .update({ ...defaultSettings, updated_at: new Date().toISOString() })
+      .eq('course_id', id)
+      .eq('is_legacy_default', true);
+    if (settingsError) {
+      console.error('[/api/manage/courses/:id] default assessment settings sync failed:', settingsError.message);
+    }
   }
   return NextResponse.json({ course: data });
 }

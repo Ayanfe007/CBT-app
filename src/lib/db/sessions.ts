@@ -5,6 +5,13 @@ export interface TestSession {
   id: string;
   student_id: string;
   course_id: string;
+  assessment_id: string | null;
+  run_mode: 'exam' | 'test' | 'custom' | null;
+  assessment_title_snapshot: string | null;
+  assessment_type_snapshot: 'test' | 'exam' | null;
+  selected_level: number | null;
+  selected_duration_minutes: number | null;
+  selected_question_count: number | null;
   question_order: string[];
   answers: Record<string, { letter: string; seq: number } | string>;
   started_at: string | null;
@@ -23,30 +30,37 @@ export type SubmitType = 'manual' | 'auto_timeout' | 'admin_forced' | 'abandoned
 export async function createSession(input: {
   studentId: string;
   courseId: string;
+  assessmentId: string;
+  runMode: 'exam' | 'test' | 'custom';
+  assessmentTitle: string;
+  assessmentType: 'test' | 'exam';
+  selectedLevel: number;
+  selectedDurationMinutes: number;
+  selectedQuestionCount: number;
   questionOrder: string[];
-  endsAt: string;
 }) {
-  const { data, error } = await supabaseAdmin
-    .from('test_sessions')
-    .insert({
-      student_id: input.studentId,
-      course_id: input.courseId,
-      question_order: input.questionOrder,
-      answers: {},
-      started_at: new Date().toISOString(),
-      ends_at: input.endsAt,
-    })
-    .select()
-    .single();
+  const { data, error } = await supabaseAdmin.rpc('create_assessment_test_session', {
+    p_student_id: input.studentId,
+    p_course_id: input.courseId,
+    p_assessment_id: input.assessmentId,
+    p_run_mode: input.runMode,
+    p_assessment_title_snapshot: input.assessmentTitle,
+    p_assessment_type_snapshot: input.assessmentType,
+    p_selected_level: input.selectedLevel,
+    p_selected_duration_minutes: input.selectedDurationMinutes,
+    p_selected_question_count: input.selectedQuestionCount,
+    p_question_order: input.questionOrder,
+  });
 
   if (error) throw error;
+  if (!data) throw new Error('Could not initialize the assessment session.');
   return data as TestSession;
 }
 
 export async function getSession(sessionId: string): Promise<TestSession | null> {
   const { data, error } = await supabaseAdmin
     .from('test_sessions')
-    .select('id, student_id, course_id, question_order, answers, started_at, ends_at, submitted_at, submit_type, tab_switch_count, last_heartbeat_at, paused_seconds, disconnect_count, last_client_seq')
+    .select('id, student_id, course_id, assessment_id, run_mode, assessment_title_snapshot, assessment_type_snapshot, selected_level, selected_duration_minutes, selected_question_count, question_order, answers, started_at, ends_at, submitted_at, submit_type, tab_switch_count, last_heartbeat_at, paused_seconds, disconnect_count, last_client_seq')
     .eq('id', sessionId)
     .maybeSingle();
 

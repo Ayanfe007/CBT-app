@@ -29,7 +29,7 @@ export default async function ResultPage({
 
   const { data: session, error: fetchErr } = await supabaseAdmin
     .from('test_sessions')
-    .select('id, student_id, course_id, question_order, answers, submitted_at, submit_type, courses(*)')
+    .select('id, student_id, course_id, assessment_id, assessment_title_snapshot, assessment_type_snapshot, selected_level, run_mode, selected_duration_minutes, selected_question_count, question_order, answers, submitted_at, submit_type, courses(*)')
     .eq('id', sessionId)
     .maybeSingle();
 
@@ -204,7 +204,7 @@ export default async function ResultPage({
         <div className="mt-6 max-w-3xl mx-auto">
           <CourseStartButton
             course={retakeCourse}
-            label={`Retake Test — Attempt ${completedAttempts + 1} of ${maxAttempts}`}
+            label={`Choose assessment — Attempt ${completedAttempts + 1} of ${maxAttempts}`}
           />
         </div>
       )}
@@ -217,6 +217,16 @@ export default async function ResultPage({
               <p className="text-slate-600">
                 {course.course_code} — {course.title}
               </p>
+              {s.assessment_title_snapshot && (
+                <p className="mt-1 text-sm text-slate-500">
+                  {s.assessment_title_snapshot}
+                  {s.assessment_type_snapshot ? ` · ${s.assessment_type_snapshot}` : ''}
+                  {s.run_mode ? ` · ${s.run_mode === 'exam' ? 'Exam Mode' : s.run_mode === 'test' ? 'Test Mode' : 'Custom Time'}` : ''}
+                  {s.selected_level ? ` · Level ${s.selected_level}` : ''}
+                  {s.selected_duration_minutes ? ` · ${s.selected_duration_minutes} minutes` : ''}
+                  {s.selected_question_count ? ` · ${s.selected_question_count} questions` : ''}
+                </p>
+              )}
             </div>
             <div className="text-right">
               <div className={`text-3xl font-bold ${
@@ -269,7 +279,7 @@ export default async function ResultPage({
             <div className="mb-6">
               <CourseStartButton
                 course={retakeCourse}
-                label={`Retake Test — Attempt ${completedAttempts + 1} of ${maxAttempts}`}
+                label={`Choose assessment — Attempt ${completedAttempts + 1} of ${maxAttempts}`}
               />
               <p className="mt-2 text-sm text-slate-500 text-center">
                 You can start your next attempt now.

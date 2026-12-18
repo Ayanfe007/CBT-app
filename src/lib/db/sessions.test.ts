@@ -4,10 +4,52 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: { from: vi.fn(), rpc: vi.fn() },
 }));
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { extendTime, markSubmitted } from './sessions';
+import { createSession, extendTime, markSubmitted } from './sessions';
 
 const mockFrom = supabaseAdmin.from as unknown as ReturnType<typeof vi.fn>;
 const mockRpc = supabaseAdmin.rpc as unknown as ReturnType<typeof vi.fn>;
+
+describe('createSession', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('creates a configured attempt through the atomic timer-start RPC', async () => {
+    const row = {
+      id: 'session-1',
+      started_at: '2026-10-31T12:00:00.000Z',
+      ends_at: '2026-10-31T12:30:00.000Z',
+    };
+    mockRpc.mockResolvedValue({ data: row, error: null });
+
+    const result = await createSession({
+      studentId: 'student-1',
+      courseId: 'course-1',
+      assessmentId: 'assessment-1',
+      runMode: 'exam',
+      assessmentTitle: 'Midterm',
+      assessmentType: 'exam',
+      selectedLevel: 100,
+      selectedDurationMinutes: 30,
+      selectedQuestionCount: 20,
+      questionOrder: ['q1', 'q2'],
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith('create_assessment_test_session', {
+      p_student_id: 'student-1',
+      p_course_id: 'course-1',
+      p_assessment_id: 'assessment-1',
+      p_run_mode: 'exam',
+      p_assessment_title_snapshot: 'Midterm',
+      p_assessment_type_snapshot: 'exam',
+      p_selected_level: 100,
+      p_selected_duration_minutes: 30,
+      p_selected_question_count: 20,
+      p_question_order: ['q1', 'q2'],
+    });
+    expect(result).toEqual(row);
+  });
+});
 
 describe('markSubmitted', () => {
   beforeEach(() => {

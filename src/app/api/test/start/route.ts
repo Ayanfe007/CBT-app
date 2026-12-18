@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -6,170 +5,259 @@ import { createSession } from '@/lib/db/sessions';
 import { shuffle } from '@/lib/shuffle';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
 import { startTestSchema } from '@/lib/validators';
-
-const schema = startTestSchema;
+import {
+  getAcademicLevelFromCourseCode,
+  getCustomDurationBounds,
+  getQuestionCountBounds,
+  isAssessmentAvailable,
+  isValidCustomDuration,
+  isValidQuestionCount,
+} from '@/lib/assessment-rules';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function unavailable(error: string, status = 400) {
+  return NextResponse.json({ error }, { status });
+}
+
 export async function POST(req: Request) {
   try {
-    const session = await verifyStudentSession();
-    if (!session) {
-      return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
+    const student = await verifyStudentSession();
+    if (!student) return unavailable('Not authenticated.', 401);
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return unavailable('Invalid JSON body.');
     }
 
-    const body = await req.json();
-    const parsed = schema.safeParse(body);
+    const parsed = startTestSchema.safeParse(body);
     if (!parsed.success) {
-      console.error('[/api/test/start] validation failed. Received keys:', Object.keys(body ?? {}), parsed.error.issues);
-      return NextResponse.json(
-        { error: 'Invalid request.', field: parsed.error.issues[0]?.path.join('.') ?? 'courseId', reason: parsed.error.issues[0]?.message ?? 'Invalid courseId' },
-        { status: 400 }
-      );
+      return NextResponse.json({
+        error: 'Choose a valid level, course, assessment, mode, duration, and question count.',
+        field: parsed.error.issues[0]?.path.join('.') ?? 'courseId',
+      }, { status: 400 });
     }
 
-    const studentId = session.studentId;
-    const { courseId } = parsed.data;
+    const selection = parsed.data;
+    const studentId = student.studentId;
 
-    const { data: course, error: courseErr } = await supabaseAdmin
+    const { data: course, error: courseError } = await supabaseAdmin
       .from('courses')
       .select('*')
-      .eq('id', courseId)
+      .eq('id', selection.courseId)
       .maybeSingle();
-    if (courseErr || !course) {
-      return NextResponse.json({ error: 'Course not found.' }, { status: 404 });
+    if (courseError) {
+      console.error('[/api/test/start] course lookup failed:', courseError.message);
+      return unavailable('Course selection is temporarily unavailable.', 503);
     }
-    if (!course.is_active) {
-      return NextResponse.json({ error: 'This test is currently closed.' }, { status: 403 });
+    if (!course) return unavailable('Course not found.', 404);
+    if (!course.is_active) return unavailable('This course is currently closed.', 403);
+
+    const computedLevel = getAcademicLevelFromCourseCode(course.course_code ?? '');
+    if (computedLevel == null || computedLevel !== selection.level) {
+      return unavailable('The selected course does not match the selected academic level.', 400);
     }
 
-    const { data: assignment } = await supabaseAdmin
+    const { data: assignment, error: assignmentError } = await supabaseAdmin
       .from('course_assignments')
-      .select('*, attempts_override')
+      .select('attempts_override')
       .eq('student_id', studentId)
-      .eq('course_id', courseId)
+      .eq('course_id', selection.courseId)
       .maybeSingle();
-    if (!assignment) {
-      return NextResponse.json({ error: 'You are not assigned to this course.' }, { status: 403 });
+    if (assignmentError) {
+      console.error('[/api/test/start] assignment lookup failed:', assignmentError.message);
+      return unavailable('Course assignment could not be checked.', 503);
+    }
+    if (!assignment) return unavailable('You are not assigned to this course.', 403);
+
+    const { data: assessment, error: assessmentError } = await supabaseAdmin
+      .from('assessment_options')
+      .select('*')
+      .eq('id', selection.assessmentId)
+      .eq('course_id', selection.courseId)
+      .maybeSingle();
+    if (assessmentError) {
+      console.error('[/api/test/start] assessment lookup failed:', assessmentError.message);
+      return unavailable('Assessment configuration is unavailable. Ask an administrator to check setup.', 503);
+    }
+    if (!assessment) return unavailable('Assessment option not found for this course.', 404);
+    if (!isAssessmentAvailable(assessment)) {
+      return unavailable('This assessment is not currently available.', 403);
     }
 
-    const maxAttempts = assignment.attempts_override ?? course.max_attempts;
+    if (selection.mode === 'exam' && assessment.allow_exam_mode !== true) {
+      return unavailable('Exam Mode is not enabled for this assessment.', 403);
+    }
+    if (selection.mode === 'test' && assessment.allow_test_mode !== true) {
+      return unavailable('Test Mode is not enabled for this assessment.', 403);
+    }
+    if (selection.mode === 'custom' && assessment.allow_custom_time !== true) {
+      return unavailable('Custom Time is not enabled for this assessment.', 403);
+    }
+
+    const maxDurationMinutes = Number(assessment.max_duration_minutes);
+    const minCustomDurationMinutes = Number(assessment.min_custom_duration_minutes ?? 1);
+    let selectedDurationMinutes: number;
+
+    if (selection.mode === 'custom') {
+      const customBounds = getCustomDurationBounds(maxDurationMinutes, minCustomDurationMinutes);
+      if (!customBounds) {
+        return unavailable('Custom Time is unavailable because this assessment has no valid custom duration range.', 409);
+      }
+      const customDuration = selection.customDurationMinutes;
+      if (!isValidCustomDuration(customDuration ?? NaN, maxDurationMinutes, minCustomDurationMinutes)) {
+        return unavailable(`Custom duration must be between ${customBounds.minMinutes} and ${customBounds.maxMinutes} minutes.`, 400);
+      }
+      selectedDurationMinutes = customDuration!;
+    } else {
+      selectedDurationMinutes = Number(
+        selection.mode === 'exam'
+          ? assessment.exam_mode_duration_minutes
+          : assessment.test_mode_duration_minutes,
+      );
+      if (
+        !Number.isInteger(selectedDurationMinutes) ||
+        selectedDurationMinutes < 1 ||
+        selectedDurationMinutes > maxDurationMinutes
+      ) {
+        return unavailable('The selected mode has an invalid administrator-configured duration.', 409);
+      }
+    }
 
     try {
       await finalizeExpiredSessions();
     } catch {
-      // best-effort
+      // Best-effort cleanup; the authoritative attempt checks below still run.
     }
 
-    const { data: sessions } = await supabaseAdmin
+    const { data: sessions, error: sessionsError } = await supabaseAdmin
       .from('test_sessions')
-      .select('id, submitted_at, submit_type, question_order, ends_at')
+      .select('id, submitted_at, submit_type')
       .eq('student_id', studentId)
-      .eq('course_id', courseId);
+      .eq('course_id', selection.courseId);
+    if (sessionsError) {
+      console.error('[/api/test/start] session lookup failed:', sessionsError.message);
+      return unavailable('Attempt history could not be checked.', 503);
+    }
 
-    const completedCount = (sessions ?? []).filter(
-      (s) => s.submitted_at && s.submit_type !== 'abandoned'
+    const sessionList = sessions ?? [];
+    const activeAttempt = sessionList.find(
+      (session) => !session.submitted_at && session.submit_type !== 'abandoned',
+    );
+    if (activeAttempt) {
+      return NextResponse.json({
+        error: 'You already have an active attempt for this course. Resume it from your dashboard.',
+        resumeSessionId: activeAttempt.id,
+      }, { status: 409 });
+    }
+
+    const completedAttempts = sessionList.filter(
+      (session) => session.submitted_at && session.submit_type !== 'abandoned',
     ).length;
-    if (completedCount >= maxAttempts) {
-      return NextResponse.json(
-        { error: 'Maximum attempts reached for this course.' },
-        { status: 403 }
+    const maxAttempts = assignment.attempts_override ?? course.max_attempts ?? 1;
+    if (completedAttempts >= maxAttempts) {
+      return unavailable('Maximum attempts reached for this course.', 403);
+    }
+
+    const questions: Array<{
+      id: string;
+      question_text: string;
+      option_a: string | null;
+      option_b: string | null;
+      option_c: string | null;
+      option_d: string | null;
+    }> = [];
+    const questionPageSize = 500;
+    for (let offset = 0; ; offset += questionPageSize) {
+      const { data: questionPage, error: questionsError } = await supabaseAdmin
+        .from('questions')
+        .select('id, question_text, option_a, option_b, option_c, option_d')
+        .eq('course_id', selection.courseId)
+        .order('id', { ascending: true })
+        .range(offset, offset + questionPageSize - 1);
+      if (questionsError) {
+        console.error('[/api/test/start] question lookup failed:', questionsError.message);
+        return unavailable('Question bank is temporarily unavailable.', 503);
+      }
+      const page = questionPage ?? [];
+      questions.push(...page);
+      if (page.length < questionPageSize) break;
+    }
+    const questionBounds = getQuestionCountBounds(
+      Number(assessment.minimum_questions ?? 0),
+      questions.length,
+      assessment.maximum_questions == null ? null : Number(assessment.maximum_questions),
+      course.questions_per_test == null ? null : Number(course.questions_per_test),
+    );
+    if (!questionBounds) {
+      return unavailable(
+        'There are not enough eligible questions to meet the administrator minimum for this assessment.',
+        409,
+      );
+    }
+    if (!isValidQuestionCount(selection.questionCount, questionBounds)) {
+      return unavailable(
+        `Choose a whole number of questions greater than ${questionBounds.minExclusive} and no greater than ${questionBounds.maxInclusive}.`,
+        400,
       );
     }
 
-    const inProgress = (sessions ?? []).find(
-      (s) => !s.submitted_at && s.submit_type !== 'abandoned'
-    );
-    if (inProgress) {
-      const { data: questions } = await supabaseAdmin
-        .from('questions')
-        .select('id, question_text, option_a, option_b, option_c, option_d')
-        .eq('course_id', courseId);
-
-      const qIds = (inProgress.question_order as string[]) ?? [];
-      const qMap = new Map((questions ?? []).map((q) => [q.id, q]));
-
-      const questionsOut = qIds.map((id) => {
-        const q = qMap.get(id);
-        if (!q) return null;
-        return {
-          id: q.id,
-          question_text: q.question_text,
-          options: {
-            A: q.option_a ?? '',
-            B: q.option_b ?? '',
-            C: q.option_c ?? '',
-            D: q.option_d ?? '',
-          },
-        };
-      }).filter(Boolean);
-
-      return NextResponse.json({
-        sessionId: inProgress.id,
-        endsAt: inProgress.ends_at,
-        resumed: true,
-        questions: questionsOut,
-      });
-    }
-
-    const { data: questions } = await supabaseAdmin
-      .from('questions')
-      .select('id, question_text, option_a, option_b, option_c, option_d, correct_option')
-      .eq('course_id', courseId);
-
-    if (!questions || questions.length === 0) {
-      return NextResponse.json({ error: 'This course has no questions yet.' }, { status: 400 });
-    }
-
-    let selected = [...questions];
-    if (course.questions_per_test && course.questions_per_test < selected.length) {
-      selected = shuffle(selected).slice(0, course.questions_per_test);
-    }
-
-    const questionIds = selected.map((q) => q.id);
-    const shuffledQuestionIds = shuffle(questionIds);
-
-    // Options always display in original order A-D. No option shuffling.
-    const questionsOut: Array<{
-      id: string;
-      question_text: string;
-      options: { A: string; B: string; C: string; D: string };
-    }> = selected.map((q) => ({
-      id: q.id,
-      question_text: q.question_text,
-      options: {
-        A: q.option_a ?? '',
-        B: q.option_b ?? '',
-        C: q.option_c ?? '',
-        D: q.option_d ?? '',
-      },
-    }));
-
-    const qOutMap = new Map(questionsOut.map((q) => [q.id, q]));
-    const finalQuestions = shuffledQuestionIds.map((id) => qOutMap.get(id)!).filter(Boolean);
-
-    const now = new Date();
-    const endsAt = new Date(now.getTime() + course.duration_minutes * 60 * 1000).toISOString();
+    const selectedQuestions = shuffle(questions).slice(0, selection.questionCount);
+    const orderedQuestions = shuffle(selectedQuestions);
+    const questionOrder = orderedQuestions.map((question) => question.id);
 
     const sessionRow = await createSession({
       studentId,
-      courseId,
-      questionOrder: shuffledQuestionIds,
-      endsAt,
+      courseId: selection.courseId,
+      assessmentId: assessment.id,
+      runMode: selection.mode,
+      assessmentTitle: assessment.title,
+      assessmentType: assessment.assessment_type,
+      selectedLevel: selection.level,
+      selectedDurationMinutes,
+      selectedQuestionCount: selection.questionCount,
+      questionOrder,
+    });
+    if (!sessionRow.started_at || !sessionRow.ends_at) {
+      throw new Error('The assessment timer could not be initialized.');
+    }
+    const startedAtIso = sessionRow.started_at;
+    const endsAt = sessionRow.ends_at;
+
+    const questionsById = new Map(orderedQuestions.map((question) => [question.id, question]));
+    const questionsOut = questionOrder.map((id) => {
+      const question = questionsById.get(id)!;
+      return {
+        id: question.id,
+        question_text: question.question_text,
+        options: {
+          A: question.option_a ?? '',
+          B: question.option_b ?? '',
+          C: question.option_c ?? '',
+          D: question.option_d ?? '',
+        },
+      };
     });
 
     return NextResponse.json({
       sessionId: sessionRow.id,
+      startedAt: startedAtIso,
       endsAt,
-      resumed: false,
-      questions: finalQuestions,
+      assessmentTitle: assessment.title,
+      assessmentType: assessment.assessment_type,
+      mode: selection.mode,
+      durationMinutes: selectedDurationMinutes,
+      questionCount: selection.questionCount,
+      questions: questionsOut,
     });
   } catch (err: any) {
     console.error('[/api/test/start] error:', err);
     return NextResponse.json(
-      { error: err.message || 'Could not start test.' },
-      { status: 500 }
+      { error: err?.message || 'Could not start assessment.' },
+      { status: 500 },
     );
   }
 }

@@ -35,7 +35,7 @@ export async function GET(req: Request) {
 
     const { data: session, error: fetchErr } = await supabaseAdmin
       .from('test_sessions')
-      .select('id, student_id, submit_type, submitted_at, course_id, last_heartbeat_at, started_at, question_order, ends_at, answers, paused_seconds, last_client_seq')
+      .select('id, student_id, submit_type, submitted_at, course_id, assessment_id, assessment_title_snapshot, assessment_type_snapshot, selected_level, run_mode, selected_duration_minutes, selected_question_count, last_heartbeat_at, started_at, question_order, ends_at, answers, paused_seconds, last_client_seq')
       .eq('id', sessionId)
       .maybeSingle();
 
@@ -126,6 +126,12 @@ export async function GET(req: Request) {
     return NextResponse.json({
       status: 'active',
       sessionId: session.id,
+      assessmentTitle: session.assessment_title_snapshot ?? null,
+      assessmentType: session.assessment_type_snapshot ?? null,
+      selectedLevel: session.selected_level ?? null,
+      runMode: session.run_mode ?? null,
+      selectedDurationMinutes: session.selected_duration_minutes ?? null,
+      selectedQuestionCount: session.selected_question_count ?? null,
       endsAt: session.ends_at,
       serverNow: new Date().toISOString(),
       questions: questionsOut,

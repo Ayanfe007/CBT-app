@@ -4,30 +4,43 @@ import {
   signupCreateSchema,
   signupPasswordSchema,
   startTestSchema,
+  studentProfileLoginSchema,
 } from './validators';
 
 describe('startTestSchema', () => {
-  it('accepts a valid UUID courseId', () => {
-    const parsed = startTestSchema.safeParse({
-      courseId: '550e8400-e29b-41d4-a716-446655440000',
-    });
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.courseId).toBe('550e8400-e29b-41d4-a716-446655440000');
-    }
+  const validSelection = {
+    level: 100,
+    courseId: '550e8400-e29b-41d4-a716-446655440000',
+    assessmentId: '550e8400-e29b-41d4-a716-446655440001',
+    mode: 'test' as const,
+    questionCount: 11,
+  };
+
+  it('accepts a complete fixed-mode selection', () => {
+    expect(startTestSchema.safeParse(validSelection).success).toBe(true);
   });
 
-  it('rejects a non-UUID courseId', () => {
-    const parsed = startTestSchema.safeParse({ courseId: 'not-a-uuid' });
-    expect(parsed.success).toBe(false);
-    if (!parsed.success) {
-      expect(parsed.error.issues[0].path).toEqual(['courseId']);
-    }
+  it('accepts a custom mode only with a whole-minute duration', () => {
+    expect(startTestSchema.safeParse({
+      ...validSelection,
+      mode: 'custom',
+      customDurationMinutes: 25,
+    }).success).toBe(true);
+    expect(startTestSchema.safeParse({
+      ...validSelection,
+      mode: 'custom',
+      customDurationMinutes: 25.5,
+    }).success).toBe(false);
   });
 
-  it('rejects a missing courseId', () => {
-    const parsed = startTestSchema.safeParse({});
-    expect(parsed.success).toBe(false);
+  it('rejects missing assessment selections and malformed IDs', () => {
+    expect(startTestSchema.safeParse({ courseId: 'bad' }).success).toBe(false);
+    expect(startTestSchema.safeParse({ ...validSelection, assessmentId: 'bad' }).success).toBe(false);
+  });
+
+  it('rejects custom mode without a custom time and presets with a custom time', () => {
+    expect(startTestSchema.safeParse({ ...validSelection, mode: 'custom' }).success).toBe(false);
+    expect(startTestSchema.safeParse({ ...validSelection, customDurationMinutes: 20 }).success).toBe(false);
   });
 });
 
@@ -66,6 +79,18 @@ describe('countCompletedAttempts (excludes abandoned)', () => {
   it('returns 0 when no sessions submitted', () => {
     const sessions = [{ submitted_at: null, submit_type: null }];
     expect(countCompletedAttempts(sessions)).toBe(0);
+  });
+});
+
+describe('student profile login identifier validation', () => {
+  it('accepts a username or email address with a password', () => {
+    expect(studentProfileLoginSchema.safeParse({ username: 'student7', password: 'password' }).success).toBe(true);
+    expect(studentProfileLoginSchema.safeParse({ username: 'Student@Example.com', password: 'password' }).success).toBe(true);
+  });
+
+  it('rejects malformed usernames and email-like identifiers', () => {
+    expect(studentProfileLoginSchema.safeParse({ username: 'two words', password: 'password' }).success).toBe(false);
+    expect(studentProfileLoginSchema.safeParse({ username: 'not-an-email@', password: 'password' }).success).toBe(false);
   });
 });
 

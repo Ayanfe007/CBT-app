@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 const items = [
   { suffix: '', label: 'Dashboard' },
   { suffix: '/courses', label: 'Courses' },
+  { suffix: '/assessments', label: 'Assessments' },
   { suffix: '/questions', label: 'Questions' },
   { suffix: '/students', label: 'Students' },
   { suffix: '/assignments', label: 'Assignments' },

@@ -79,12 +79,37 @@ export const profileLoginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+export const loginIdentifierSchema = z.string().trim().toLowerCase().min(3).max(254).superRefine((value, ctx) => {
+  const parsed = value.includes('@') ? emailSchema.safeParse(value) : loginIdSchema.safeParse(value);
+  if (!parsed.success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Enter a valid username or email address.' });
+  }
+});
+
+export const studentProfileLoginSchema = z.object({
+  username: loginIdentifierSchema,
+  password: z.string().min(1).max(128),
+});
+
 export type StudentLoginInput = z.infer<typeof studentLoginSchema>;
 export type ProfileLoginInput = z.infer<typeof profileLoginSchema>;
+export type StudentProfileLoginInput = z.infer<typeof studentProfileLoginSchema>;
 
-/** Shared schema for starting a test. Used by both dashboard client and /api/test/start route. */
+/** Shared strict schema for a selected assessment attempt. */
 export const startTestSchema = z.object({
+  level: z.number().int().positive(),
   courseId: z.string().uuid('Invalid course ID'),
+  assessmentId: z.string().uuid('Invalid assessment ID'),
+  mode: z.enum(['exam', 'test', 'custom']),
+  customDurationMinutes: z.number().int().positive().optional(),
+  questionCount: z.number().int().positive(),
+}).superRefine((input, ctx) => {
+  if (input.mode === 'custom' && input.customDurationMinutes == null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['customDurationMinutes'], message: 'Choose a custom duration.' });
+  }
+  if (input.mode !== 'custom' && input.customDurationMinutes != null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['customDurationMinutes'], message: 'Custom duration is only valid in Custom Time mode.' });
+  }
 });
 
 export const testFeedbackSchema = z.object({

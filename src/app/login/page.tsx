@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import PublicAuthLayout from '@/components/public-auth-layout';
-import { profileLoginSchema } from '@/lib/validators';
+import { studentProfileLoginSchema } from '@/lib/validators';
 
 export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     async function checkSession() {
@@ -35,7 +36,7 @@ export default function LoginPage() {
     const formData = new FormData(event.currentTarget);
     const username = String(formData.get('username') || '').trim().toLowerCase();
     const password = String(formData.get('password') || '');
-    const parsed = profileLoginSchema.safeParse({ username, password });
+    const parsed = studentProfileLoginSchema.safeParse({ username, password });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || 'Enter your username and password.');
       return;
@@ -85,7 +86,7 @@ export default function LoginPage() {
             </span>
             <span>
               <span className="block text-sm font-bold text-slate-800">Student portal</span>
-              <span className="mt-0.5 block text-xs text-slate-500">Use the username and password you created.</span>
+              <span className="mt-0.5 block text-xs text-slate-500">Use the username or email and password you registered.</span>
             </span>
           </div>
 
@@ -93,12 +94,12 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="username" className="block text-sm font-semibold text-slate-700">Username</label>
+              <label htmlFor="username" className="block text-sm font-semibold text-slate-700">Username or email</label>
               <div className="relative mt-1.5">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex w-11 items-center justify-center text-slate-400" aria-hidden="true">
                   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20v-1a7.5 7.5 0 0 1 15 0v1" /></svg>
                 </span>
-                <input id="username" name="username" type="text" required maxLength={30} autoComplete="username" placeholder="Enter your username" className="block w-full rounded-xl border border-slate-300 bg-white py-3 pl-11 pr-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
+                <input id="username" name="username" type="text" required maxLength={254} autoComplete="username" placeholder="Enter username or email" className="block w-full rounded-xl border border-slate-300 bg-white py-3 pl-11 pr-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
               </div>
             </div>
             <div>
@@ -107,7 +108,16 @@ export default function LoginPage() {
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex w-11 items-center justify-center text-slate-400" aria-hidden="true">
                   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" /></svg>
                 </span>
-                <input id="password" name="password" type="password" required maxLength={128} autoComplete="current-password" placeholder="Enter your password" className="block w-full rounded-xl border border-slate-300 bg-white py-3 pl-11 pr-4 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
+                <input id="password" name="password" type={showPassword ? 'text' : 'password'} required maxLength={128} autoComplete="current-password" placeholder="Enter your password" className="block w-full rounded-xl border border-slate-300 bg-white py-3 pl-11 pr-20 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-2 my-auto h-9 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
               </div>
             </div>
 

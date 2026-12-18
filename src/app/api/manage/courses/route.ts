@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getAcademicLevelFromCourseCode } from '@/lib/assessment-rules';
 
 const courseSchema = z.object({
   course_code: z.string().min(1),
@@ -37,11 +38,42 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid input.' }, { status: 400 });
   }
-  const { data, error } = await supabaseAdmin
+  if (getAcademicLevelFromCourseCode(parsed.data.course_code) == null) {
+    return NextResponse.json({ error: 'Course code must contain one three- or four-digit course number, for example CHM 101.' }, { status: 400 });
+  }
+
+  const { data: course, error } = await supabaseAdmin
     .from('courses')
     .insert(parsed.data)
     .select()
     .single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ course: data });
+  if (error || !course) return NextResponse.json({ error: error?.message || 'Could not create course.' }, { status: 400 });
+
+  const duration = Number(course.duration_minutes) || 30;
+  const courseQuestionCap = Number(course.questions_per_test);
+  const { error: assessmentError } = await supabaseAdmin
+    .from('assessment_options')
+    .insert({
+      course_id: course.id,
+      title: 'General Test',
+      assessment_type: 'test',
+      is_active: course.is_active,
+      allow_exam_mode: true,
+      allow_test_mode: true,
+      allow_custom_time: duration > 5,
+      exam_mode_duration_minutes: duration,
+      test_mode_duration_minutes: duration,
+      max_duration_minutes: duration,
+      min_custom_duration_minutes: 1,
+      minimum_questions: 0,
+      maximum_questions: Number.isInteger(courseQuestionCap) && courseQuestionCap > 0 ? courseQuestionCap : null,
+      is_legacy_default: true,
+    });
+  if (assessmentError) {
+    await supabaseAdmin.from('courses').delete().eq('id', course.id);
+    console.error('[/api/manage/courses] default assessment create failed:', assessmentError.message);
+    return NextResponse.json({ error: 'Course created settings could not be initialized. Confirm migration 009 has been applied, then retry.' }, { status: 503 });
+  }
+
+  return NextResponse.json({ course }, { status: 201 });
 }

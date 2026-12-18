@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { createProfileSession } from '@/lib/auth/sessions';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { profileLoginSchema } from '@/lib/validators';
+import { studentProfileLoginSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,9 +30,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
 
-  const parsed = profileLoginSchema.safeParse(body);
+  const parsed = studentProfileLoginSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Enter a valid username and password.' }, { status: 400 });
+    return NextResponse.json({ error: 'Enter a valid username or email and password.' }, { status: 400 });
   }
 
   const { username, password } = parsed.data;
@@ -51,11 +51,12 @@ export async function POST(req: Request) {
     });
     if (!usernameLimit.allowed) return rateLimitResponse(usernameLimit.resetAt);
 
-    const { data: profile, error } = await supabaseAdmin
+    const profileQuery = supabaseAdmin
       .from('profiles')
-      .select('id, password_hash, is_active, role, session_version, email_verified_at')
-      .eq('username', username)
-      .maybeSingle();
+      .select('id, password_hash, is_active, role, session_version, email_verified_at');
+    const { data: profile, error } = username.includes('@')
+      ? await profileQuery.eq('email', username).maybeSingle()
+      : await profileQuery.eq('username', username).maybeSingle();
 
     if (error) {
       return NextResponse.json({ error: 'Login is temporarily unavailable.' }, { status: 503 });
