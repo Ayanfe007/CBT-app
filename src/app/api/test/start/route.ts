@@ -68,10 +68,9 @@ export async function POST(req: Request) {
       .eq('course_id', selection.courseId)
       .maybeSingle();
     if (assignmentError) {
-      console.error('[/api/test/start] assignment lookup failed:', assignmentError.message);
-      return unavailable('Course assignment could not be checked.', 503);
+      console.error('[/api/test/start] attempt-limit lookup failed:', assignmentError.message);
+      return unavailable('Your course attempt limit could not be checked.', 503);
     }
-    if (!assignment) return unavailable('You are not assigned to this course.', 403);
 
     const { data: assessment, error: assessmentError } = await supabaseAdmin
       .from('assessment_options')
@@ -157,7 +156,7 @@ export async function POST(req: Request) {
     const completedAttempts = sessionList.filter(
       (session) => session.submitted_at && session.submit_type !== 'abandoned',
     ).length;
-    const maxAttempts = assignment.attempts_override ?? course.max_attempts ?? 1;
+    const maxAttempts = assignment?.attempts_override ?? course.max_attempts ?? 1;
     if (completedAttempts >= maxAttempts) {
       return unavailable('Maximum attempts reached for this course.', 403);
     }

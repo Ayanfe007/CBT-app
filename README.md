@@ -8,8 +8,8 @@ migration and backup, and concurrency load tests; these are not claimed complete
 Admins configure courses, questions, assignments, and exam settings through a
 server-guarded secret-slug portal. Students can create accounts through email
 OTP (existing accounts can be completed through the migration flow), sign in
-with a unique username, and take timed, uniquely-shuffled multiple-choice tests
-for courses assigned to them. On time expiry the test auto-submits and grades.
+with a unique username, choose an academic level, and select from active courses
+at that level. On time expiry the test auto-submits and grades.
 
 ## Folder structure
 
@@ -187,7 +187,7 @@ resolve the existing project's team permissions rather than creating a new one.
       `pass_mark_percent`, `max_attempts`, `max_pause_minutes`
 - [ ] Questions uploaded via the text parser; preview shows valid (green) /
       failed (red); only valid questions saved
-- [ ] Courses assigned to students (matrix)
+- [ ] Courses are active and have valid numeric codes; configure optional student attempt overrides in the assignment matrix if needed
 - [ ] Tested on two devices at the same time — confirm shuffles differ
 - [ ] Tested auto-submit: set a 1-minute timer, let it expire, confirm result
       appears in admin as `auto_timeout`
@@ -226,7 +226,7 @@ of production readiness. Live SMTP/database integration, production migration,
 secret-route deployment, and concurrency/load targets remain to be verified.
 
 - [ ] Signup OTP, legacy-account completion, and password reset work end-to-end.
-- [ ] Each student sees only assigned, open courses; username uniqueness is
+- [ ] Students can choose a level and see active courses at that level; username uniqueness is
       case-insensitive after trimming.
 - [ ] Student management reads profiles; activation updates both profile and
       legacy identity row, while approved hard deletion cascades as documented.

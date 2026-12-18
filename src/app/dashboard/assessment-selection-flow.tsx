@@ -228,7 +228,7 @@ export default function AssessmentSelectionFlow({
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">Student portal</p>
           <h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">Choose an assessment</h1>
-          <p className="mt-2 text-sm text-slate-600">Start with your academic level, then choose an assigned course and an available Test or Exam option.</p>
+          <p className="mt-2 text-sm text-slate-600">Start with your academic level, then choose an active course and an available Test or Exam option.</p>
         </div>
         <a href="/api/auth/student/logout" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Sign out</a>
       </header>
@@ -255,10 +255,10 @@ export default function AssessmentSelectionFlow({
         </div>
       )}
 
-      {courses.length === 0 ? (
+      {activeCourses.length === 0 ? (
         <section className="rounded-xl border border-slate-200 bg-white p-8 text-center">
-          <h2 className="text-lg font-bold text-slate-900">No courses assigned</h2>
-          <p className="mt-2 text-sm text-slate-600">Ask your administrator to assign a course to your student profile.</p>
+          <h2 className="text-lg font-bold text-slate-900">No active courses available</h2>
+          <p className="mt-2 text-sm text-slate-600">There are no open courses at the moment. Please check back later.</p>
         </section>
       ) : (
         <>
@@ -269,7 +269,7 @@ export default function AssessmentSelectionFlow({
             </div>
             {levels.length === 0 ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                No assigned active courses have a valid numeric course code. Ask an administrator to correct course codes such as “CHM 101”.
+                No active courses have a valid numeric course code. Course codes should contain one numeric course number, such as “CHM 101”.
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -283,12 +283,12 @@ export default function AssessmentSelectionFlow({
                   >
                     <span className="block text-xl font-extrabold text-slate-900">{value}</span>
                     <span className="text-sm text-slate-600">Level</span>
-                    <span className="mt-2 block text-xs text-slate-500">{activeCourses.filter((course) => getAcademicLevelFromCourseCode(course.course_code) === value).length} assigned course(s)</span>
+                    <span className="mt-2 block text-xs text-slate-500">{activeCourses.filter((course) => getAcademicLevelFromCourseCode(course.course_code) === value).length} available course(s)</span>
                   </button>
                 ))}
               </div>
             )}
-            {invalidCodeCount > 0 && <p className="text-xs text-amber-700">{invalidCodeCount} assigned course(s) have invalid codes and are excluded from level selection.</p>}
+            {invalidCodeCount > 0 && <p className="text-xs text-amber-700">{invalidCodeCount} active course(s) have invalid codes and are excluded from level selection.</p>}
           </section>
 
           {level != null && (
@@ -301,7 +301,7 @@ export default function AssessmentSelectionFlow({
                 <button type="button" onClick={() => chooseLevel(level)} className="text-sm font-semibold text-blue-700 hover:underline">Change level</button>
               </div>
               {coursesForLevel.length === 0 ? (
-                <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">No active assigned courses are available at this level.</div>
+                <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">No active courses are available at this level.</div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {coursesForLevel.map((course) => (
