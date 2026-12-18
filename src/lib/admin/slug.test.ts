@@ -8,27 +8,29 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('secret admin slug', () => {
-  it('fails closed when ADMIN_SLUG is unset', () => {
-    vi.stubEnv('ADMIN_SLUG', '');
-    expect(matchesConfiguredAdminSlug('a'.repeat(64))).toBe(false);
+describe('admin portal slug', () => {
+  it('uses the readable default when ADMIN_PORTAL_SLUG is unset or blank', () => {
+    vi.stubEnv('ADMIN_PORTAL_SLUG', '');
+    expect(matchesConfiguredAdminSlug('setquestions')).toBe(true);
   });
 
-  it('matches only a sufficiently long URL-safe configured value', () => {
-    const secretSlug = 'a'.repeat(64);
-    vi.stubEnv('ADMIN_SLUG', secretSlug);
+  it('matches the configured route prefix exactly', () => {
+    vi.stubEnv('ADMIN_PORTAL_SLUG', 'front-desk-2026');
 
-    expect(matchesConfiguredAdminSlug(secretSlug)).toBe(true);
-    expect(matchesConfiguredAdminSlug(`${secretSlug}b`)).toBe(false);
+    expect(matchesConfiguredAdminSlug('front-desk-2026')).toBe(true);
+    expect(matchesConfiguredAdminSlug('Front-desk-2026')).toBe(false);
+    expect(matchesConfiguredAdminSlug('front-desk-2026x')).toBe(false);
+  });
+
+  it('rejects short, overlong, or malformed configured slugs and candidates', () => {
+    vi.stubEnv('ADMIN_PORTAL_SLUG', 'setquestions');
     expect(matchesConfiguredAdminSlug('short')).toBe(false);
-    expect(matchesConfiguredAdminSlug('x'.repeat(32) + '/nested')).toBe(false);
-  });
+    expect(matchesConfiguredAdminSlug('setquestions/login')).toBe(false);
 
-  it('fails closed for a weak or malformed configured value', () => {
-    vi.stubEnv('ADMIN_SLUG', 'weak-secret');
-    expect(matchesConfiguredAdminSlug('weak-secret')).toBe(false);
+    vi.stubEnv('ADMIN_PORTAL_SLUG', 'bad/segment');
+    expect(matchesConfiguredAdminSlug('bad/segment')).toBe(false);
 
-    vi.stubEnv('ADMIN_SLUG', 'bad/segment'.padEnd(40, 'x'));
-    expect(matchesConfiguredAdminSlug('bad/segment'.padEnd(40, 'x'))).toBe(false);
+    vi.stubEnv('ADMIN_PORTAL_SLUG', 'a'.repeat(65));
+    expect(matchesConfiguredAdminSlug('a'.repeat(65))).toBe(false);
   });
 });

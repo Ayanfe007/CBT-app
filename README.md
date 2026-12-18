@@ -6,7 +6,7 @@ Production readiness still depends on live SMTP/database verification, reviewed
 migration and backup, and concurrency load tests; these are not claimed complete.
 
 Admins configure courses, questions, assignments, and exam settings through a
-server-guarded secret-slug portal. Students can create accounts through email
+server-guarded portal at a readable, configurable URL prefix. Students can create accounts through email
 OTP (existing accounts can be completed through the migration flow), sign in
 with a unique username, choose an academic level, and select from active courses
 at that level. On time expiry the test auto-submits and grades.
@@ -89,12 +89,12 @@ cp .env.example .env.local
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Nodemailer SMTP delivery for OTP messages |
 | `OTP_HMAC_SECRET`, `RATE_LIMIT_HMAC_SECRET` | Separate server-side HMAC keys; each must be at least 32 characters |
 | `SESSION_SECRET` | Signed profile-session cookies; generate with `openssl rand -hex 32` |
-| `ADMIN_SLUG` | Optional, server-only secret route segment; generate with `openssl rand -hex 32`. Blank disables the admin portal. |
+| `ADMIN_PORTAL_SLUG` | Readable server-side route prefix; defaults to `setquestions` (URL: `/setquestions/login`). Admin authentication and role checks remain mandatory. |
 | `CRON_SECRET` | Protects the expired-session finalizer; generate with `openssl rand -hex 32` |
 
-Do not commit `.env.local` or publish the generated `ADMIN_SLUG`. It appears in
-admin-only request URLs by design, but must not be placed in public navigation,
-metadata, a sitemap, or `NEXT_PUBLIC_` configuration.
+Do not commit `.env.local` or set `ADMIN_PORTAL_SLUG` with a `NEXT_PUBLIC_`
+prefix. The slug is a route name, not an access credential; admin pages and APIs
+still require an active DB-backed admin session.
 
 ### Database
 Use the migration and production-safety instructions in §2. On the connected
@@ -107,8 +107,8 @@ through migrations 009, 010, and 011.
 npm run dev
 ```
 Open http://localhost:3000. Students can sign up at `/signup` or sign in at
-`/login`. The admin portal is disabled until a strong `ADMIN_SLUG` is configured;
-then open `/<ADMIN_SLUG>/login` and sign in with an active admin profile. No
+`/login`. The admin portal defaults to `/setquestions/login` (override the prefix
+with `ADMIN_PORTAL_SLUG`) and sign-in requires an active admin profile. No
 default admin is created: provision the initial `profiles.role = 'admin'` account
 through the reviewed, one-time `supabase/ops/002_seed_admin_TEMPLATE.sql` after
 migration 007 is applied. Generate a bcryptjs cost-12 hash locally; never put a
@@ -168,9 +168,10 @@ resolve the existing project's team permissions rather than creating a new one.
    public query, document, or client bundle.
 
 ### Verify before any production switch
-- With `ADMIN_SLUG` unset, every secret-admin route returns 404.
-- With a strong `ADMIN_SLUG` configured, wrong slugs return 404 and the exact
-  slug's login is still protected by active DB-backed admin-profile auth.
+- `ADMIN_PORTAL_SLUG` defaults to `setquestions`; a different configured prefix
+  is accepted only when it matches exactly.
+- Admin login and protected pages require active DB-backed admin-profile auth;
+  knowing the route prefix alone does not grant access.
 - `/admin`, `/admin/login`, and `/api/admin/*` return 404; every `/api/manage/*`
   request rejects unauthenticated/non-admin users.
 - Test email OTP signup, legacy-account completion, password reset, student

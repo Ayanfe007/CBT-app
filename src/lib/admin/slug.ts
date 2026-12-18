@@ -1,15 +1,18 @@
 import 'server-only';
 import { timingSafeEqual } from 'node:crypto';
 
-const ADMIN_SLUG_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+const DEFAULT_ADMIN_PORTAL_SLUG = 'setquestions';
+const ADMIN_PORTAL_SLUG_PATTERN = /^[A-Za-z0-9_-]{3,64}$/;
 
-/** Server-only comparison. Never serialize ADMIN_SLUG into client code or metadata. */
+/**
+ * Server-only route-prefix check. This readable slug is not a credential:
+ * admin pages and APIs still require a verified admin profile session.
+ */
 export function matchesConfiguredAdminSlug(candidate: string): boolean {
-  const configured = process.env.ADMIN_SLUG;
+  const configured = process.env.ADMIN_PORTAL_SLUG?.trim() || DEFAULT_ADMIN_PORTAL_SLUG;
   if (
-    !configured ||
-    !ADMIN_SLUG_PATTERN.test(configured) ||
-    !ADMIN_SLUG_PATTERN.test(candidate)
+    !ADMIN_PORTAL_SLUG_PATTERN.test(configured) ||
+    !ADMIN_PORTAL_SLUG_PATTERN.test(candidate)
   ) {
     return false;
   }
