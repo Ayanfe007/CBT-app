@@ -38,11 +38,18 @@ export async function POST(req: Request) {
 
   const { data: course, error: courseError } = await supabaseAdmin
     .from('courses')
-    .select('id')
+    .select('id, questions_per_test')
     .eq('id', parsed.data.course_id)
     .maybeSingle();
   if (courseError || !course) {
     return NextResponse.json({ error: 'Select an existing course.' }, { status: 404 });
+  }
+  const courseQuestionCap = Number(course.questions_per_test);
+  if (
+    Number.isInteger(courseQuestionCap) && courseQuestionCap > 0 &&
+    Math.max(parsed.data.exam_mode_question_count, parsed.data.test_mode_question_count) > courseQuestionCap
+  ) {
+    return NextResponse.json({ error: `Preset question counts cannot exceed this course's ${courseQuestionCap}-question limit.` }, { status: 400 });
   }
 
   const { data, error } = await supabaseAdmin

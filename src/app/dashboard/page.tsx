@@ -68,12 +68,12 @@ export default async function DashboardPage() {
   if (courseIds.length > 0) {
     const assessmentResult = await supabaseAdmin
       .from('assessment_options')
-      .select('id, course_id, title, assessment_type, is_active, available_from, available_until, allow_exam_mode, allow_test_mode, allow_custom_time, exam_mode_duration_minutes, test_mode_duration_minutes, max_duration_minutes, min_custom_duration_minutes, minimum_questions, maximum_questions')
+      .select('id, course_id, title, assessment_type, is_active, available_from, available_until, allow_exam_mode, allow_test_mode, allow_custom_time, exam_mode_duration_minutes, test_mode_duration_minutes, exam_mode_question_count, test_mode_question_count, max_duration_minutes, min_custom_duration_minutes, minimum_questions, maximum_questions')
       .in('course_id', courseIds)
       .order('created_at');
     if (assessmentResult.error) {
       console.error('[dashboard] assessment options unavailable:', assessmentResult.error.message);
-      assessmentLoadError = 'The assessment database setup is unavailable. Ask an administrator to apply migration 009 and check assessment options.';
+      assessmentLoadError = 'The assessment database setup is unavailable. Ask an administrator to verify migration 011 and the assessment options.';
     } else {
       assessments = assessmentResult.data ?? [];
     }

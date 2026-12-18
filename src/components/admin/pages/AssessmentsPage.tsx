@@ -25,6 +25,8 @@ interface Assessment {
   allow_custom_time: boolean;
   exam_mode_duration_minutes: number;
   test_mode_duration_minutes: number;
+  exam_mode_question_count: number;
+  test_mode_question_count: number;
   max_duration_minutes: number;
   min_custom_duration_minutes: number;
   minimum_questions: number;
@@ -45,6 +47,8 @@ type FormState = {
   allow_custom_time: boolean;
   exam_mode_duration_minutes: string;
   test_mode_duration_minutes: string;
+  exam_mode_question_count: string;
+  test_mode_question_count: string;
   max_duration_minutes: string;
   min_custom_duration_minutes: string;
   minimum_questions: string;
@@ -63,6 +67,8 @@ const emptyForm = (courseId = ''): FormState => ({
   allow_custom_time: true,
   exam_mode_duration_minutes: '30',
   test_mode_duration_minutes: '30',
+  exam_mode_question_count: '1',
+  test_mode_question_count: '1',
   max_duration_minutes: '30',
   min_custom_duration_minutes: '1',
   minimum_questions: '0',
@@ -109,7 +115,7 @@ export default function AssessmentsPage() {
         assessmentResponse.json().catch(() => ({})),
       ]);
       if (!courseResponse.ok || !assessmentResponse.ok) {
-        throw new Error(assessmentJson.error || courseJson.error || 'Could not load assessment settings. Apply migration 009 if it has not been applied.');
+        throw new Error(assessmentJson.error || courseJson.error || 'Could not load assessment settings. Verify migrations 009–011.');
       }
       setCourses(courseJson.courses ?? []);
       setAssessments(assessmentJson.assessments ?? []);
@@ -134,6 +140,11 @@ export default function AssessmentsPage() {
       base.maximum_questions = firstCourse.questions_per_test && firstCourse.questions_per_test > 0
         ? String(firstCourse.questions_per_test)
         : '';
+      const presetQuestionCount = firstCourse.questions_per_test && firstCourse.questions_per_test > 0
+        ? String(firstCourse.questions_per_test)
+        : '1';
+      base.exam_mode_question_count = presetQuestionCount;
+      base.test_mode_question_count = presetQuestionCount;
       base.title = 'New Assessment';
     }
     setEditing(null);
@@ -156,6 +167,8 @@ export default function AssessmentsPage() {
       allow_custom_time: assessment.allow_custom_time,
       exam_mode_duration_minutes: String(assessment.exam_mode_duration_minutes),
       test_mode_duration_minutes: String(assessment.test_mode_duration_minutes),
+      exam_mode_question_count: String(assessment.exam_mode_question_count),
+      test_mode_question_count: String(assessment.test_mode_question_count),
       max_duration_minutes: String(assessment.max_duration_minutes),
       min_custom_duration_minutes: String(assessment.min_custom_duration_minutes),
       minimum_questions: String(assessment.minimum_questions),
@@ -175,6 +188,8 @@ export default function AssessmentsPage() {
       available_until: toIso(form.available_until),
       exam_mode_duration_minutes: Number(form.exam_mode_duration_minutes),
       test_mode_duration_minutes: Number(form.test_mode_duration_minutes),
+      exam_mode_question_count: Number(form.exam_mode_question_count),
+      test_mode_question_count: Number(form.test_mode_question_count),
       max_duration_minutes: Number(form.max_duration_minutes),
       min_custom_duration_minutes: Number(form.min_custom_duration_minutes),
       minimum_questions: Number(form.minimum_questions),
@@ -225,13 +240,28 @@ export default function AssessmentsPage() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function selectFormCourse(courseId: string) {
+    const course = courseById.get(courseId);
+    const courseCap = course?.questions_per_test && course.questions_per_test > 0
+      ? course.questions_per_test
+      : null;
+    const defaultPresetCount = String(courseCap ?? 1);
+    setForm((current) => ({
+      ...current,
+      course_id: courseId,
+      maximum_questions: courseCap == null ? '' : String(courseCap),
+      exam_mode_question_count: defaultPresetCount,
+      test_mode_question_count: defaultPresetCount,
+    }));
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Assessment Options</h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-600">
-            Create the Test/Exam options students see after choosing an assigned course. All options use that course’s question bank.
+            Create the Test/Exam options students see after choosing a course. Exam/Test time and question counts are fixed here; Custom Time lets students choose within your limits.
           </p>
         </div>
         <button
@@ -270,8 +300,8 @@ export default function AssessmentsPage() {
                 <th className="border-b border-slate-200 p-3">Course</th>
                 <th className="border-b border-slate-200 p-3">Option</th>
                 <th className="border-b border-slate-200 p-3">Type</th>
-                <th className="border-b border-slate-200 p-3">Modes / duration</th>
-                <th className="border-b border-slate-200 p-3">Question count</th>
+                <th className="border-b border-slate-200 p-3">Preset modes · time · count</th>
+                <th className="border-b border-slate-200 p-3">Question counts</th>
                 <th className="border-b border-slate-200 p-3">Availability</th>
                 <th className="border-b border-slate-200 p-3">Status</th>
                 <th className="border-b border-slate-200 p-3">Actions</th>
@@ -281,8 +311,8 @@ export default function AssessmentsPage() {
               {assessments.map((assessment) => {
                 const course = assessment.courses ?? courseById.get(assessment.course_id);
                 const modes = [
-                  assessment.allow_exam_mode ? `Exam ${assessment.exam_mode_duration_minutes}m` : null,
-                  assessment.allow_test_mode ? `Test ${assessment.test_mode_duration_minutes}m` : null,
+                  assessment.allow_exam_mode ? `Exam ${assessment.exam_mode_duration_minutes}m · ${assessment.exam_mode_question_count}q` : null,
+                  assessment.allow_test_mode ? `Test ${assessment.test_mode_duration_minutes}m · ${assessment.test_mode_question_count}q` : null,
                   assessment.allow_custom_time ? `Custom ≤ ${Math.max(0, assessment.max_duration_minutes - 5)}m` : null,
                 ].filter(Boolean).join(' · ');
                 return (
@@ -294,7 +324,10 @@ export default function AssessmentsPage() {
                     <td className="border-t border-slate-100 p-3 font-medium text-slate-900">{assessment.title}</td>
                     <td className="border-t border-slate-100 p-3 capitalize">{assessment.assessment_type}</td>
                     <td className="border-t border-slate-100 p-3 text-xs text-slate-600">{modes || 'No modes enabled'}<div className="mt-1">Maximum {assessment.max_duration_minutes}m</div></td>
-                    <td className="border-t border-slate-100 p-3 text-xs text-slate-600">More than {assessment.minimum_questions}; up to {assessment.maximum_questions ?? (course?.questions_per_test && course.questions_per_test > 0 ? course.questions_per_test : 'all available')}</td>
+                    <td className="border-t border-slate-100 p-3 text-xs text-slate-600">
+                      <div>Exam: {assessment.exam_mode_question_count} · Test: {assessment.test_mode_question_count}</div>
+                      <div className="mt-1 text-[10px] text-slate-500">Custom: more than {assessment.minimum_questions}; up to {assessment.maximum_questions ?? (course?.questions_per_test && course.questions_per_test > 0 ? course.questions_per_test : 'all available')}</div>
+                    </td>
                     <td className="border-t border-slate-100 p-3 text-xs text-slate-600">
                       {assessment.available_from ? new Date(assessment.available_from).toLocaleString() : 'Now'}
                       <br />to {assessment.available_until ? new Date(assessment.available_until).toLocaleString() : 'No end date'}
@@ -320,13 +353,13 @@ export default function AssessmentsPage() {
       <Modal open={openForm} onClose={() => setOpenForm(false)} className="max-w-2xl">
         <div className="max-h-[85vh] overflow-y-auto pr-1">
           <h2 className="mb-1 text-lg font-bold text-slate-900">{editing ? 'Edit Assessment Option' : 'Add Assessment Option'}</h2>
-          <p className="mb-5 text-xs leading-5 text-slate-500">The question pool is inherited from the selected course. The admin minimum is exclusive: students must choose at least one more than this value.</p>
+          <p className="mb-5 text-xs leading-5 text-slate-500">The question pool comes from the selected course. Exam/Test counts are fixed below; Custom Time students may choose a count strictly above the minimum and within the configured maximum and pool.</p>
           {error && <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
           <form onSubmit={saveAssessment} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="assessment-course" className="mb-1 block text-xs font-semibold text-slate-600">Course</label>
-                <select id="assessment-course" required value={form.course_id} onChange={(event) => setField('course_id', event.target.value)} className="w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm">
+                <select id="assessment-course" required value={form.course_id} onChange={(event) => selectFormCourse(event.target.value)} className="w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm">
                   <option value="">Select course</option>
                   {courses.map((course) => <option key={course.id} value={course.id}>{course.course_code} — {course.title}</option>)}
                 </select>
@@ -368,6 +401,11 @@ export default function AssessmentsPage() {
               <NumberField label="Question minimum (exclusive)" value={form.minimum_questions} onChange={(value) => setField('minimum_questions', value)} min={0} />
               <NumberField label="Question maximum (blank = course/pool cap)" value={form.maximum_questions} onChange={(value) => setField('maximum_questions', value)} min={1} allowBlank />
             </div>
+            <div className="grid gap-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-4 sm:grid-cols-2">
+              <NumberField label="Exam Mode fixed question count" value={form.exam_mode_question_count} onChange={(value) => setField('exam_mode_question_count', value)} min={1} />
+              <NumberField label="Test Mode fixed question count" value={form.test_mode_question_count} onChange={(value) => setField('test_mode_question_count', value)} min={1} />
+              <p className="text-xs leading-5 text-indigo-900 sm:col-span-2">Exam Mode and Test Mode use these locked counts. Only Custom Time lets students choose their own count, within the minimum, maximum, course cap, and question pool.</p>
+            </div>
             <p className="-mt-2 text-xs text-slate-500">Custom Time is capped at admin maximum minus five minutes. For example, a 60-minute maximum permits up to 55 minutes.</p>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -408,10 +446,12 @@ function NumberField({
   min: number;
   allowBlank?: boolean;
 }) {
+  const inputId = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   return (
     <div>
-      <label className="mb-1 block text-xs font-semibold text-slate-600">{label}</label>
+      <label htmlFor={inputId} className="mb-1 block text-xs font-semibold text-slate-600">{label}</label>
       <input
+        id={inputId}
         type="number"
         min={min}
         step={1}

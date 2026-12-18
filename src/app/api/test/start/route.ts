@@ -11,7 +11,7 @@ import {
   getQuestionCountBounds,
   isAssessmentAvailable,
   isValidCustomDuration,
-  isValidQuestionCount,
+  resolveQuestionCountForMode,
 } from '@/lib/assessment-rules';
 
 export const runtime = 'nodejs';
@@ -197,14 +197,35 @@ export async function POST(req: Request) {
         409,
       );
     }
-    if (!isValidQuestionCount(selection.questionCount, questionBounds)) {
+    const configuredPresetQuestionCount = selection.mode === 'exam'
+      ? Number(assessment.exam_mode_question_count)
+      : selection.mode === 'test'
+        ? Number(assessment.test_mode_question_count)
+        : null;
+    const selectedQuestionCount = resolveQuestionCountForMode(
+      selection.mode,
+      selection.questionCount,
+      configuredPresetQuestionCount,
+      questionBounds,
+    );
+
+    if (selectedQuestionCount == null) {
+      if (selection.mode !== 'custom' && selection.questionCount !== configuredPresetQuestionCount) {
+        return unavailable(
+          `The question count for ${selection.mode === 'exam' ? 'Exam Mode' : 'Test Mode'} is fixed by the administrator.`,
+          400,
+        );
+      }
+      if (selection.mode !== 'custom') {
+        return unavailable('The administrator preset question count exceeds the allowed question limits or available pool.', 409);
+      }
       return unavailable(
         `Choose a whole number of questions greater than ${questionBounds.minExclusive} and no greater than ${questionBounds.maxInclusive}.`,
         400,
       );
     }
 
-    const selectedQuestions = shuffle(questions).slice(0, selection.questionCount);
+    const selectedQuestions = shuffle(questions).slice(0, selectedQuestionCount);
     const orderedQuestions = shuffle(selectedQuestions);
     const questionOrder = orderedQuestions.map((question) => question.id);
 
@@ -217,7 +238,7 @@ export async function POST(req: Request) {
       assessmentType: assessment.assessment_type,
       selectedLevel: selection.level,
       selectedDurationMinutes,
-      selectedQuestionCount: selection.questionCount,
+      selectedQuestionCount,
       questionOrder,
     });
     if (!sessionRow.started_at || !sessionRow.ends_at) {
@@ -249,7 +270,7 @@ export async function POST(req: Request) {
       assessmentType: assessment.assessment_type,
       mode: selection.mode,
       durationMinutes: selectedDurationMinutes,
-      questionCount: selection.questionCount,
+      questionCount: selectedQuestionCount,
       questions: questionsOut,
     });
   } catch (err: any) {

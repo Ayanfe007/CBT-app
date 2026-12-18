@@ -18,6 +18,8 @@ export const assessmentOptionSchema = z.object({
   allow_custom_time: z.boolean().default(true),
   exam_mode_duration_minutes: z.coerce.number().int().positive(),
   test_mode_duration_minutes: z.coerce.number().int().positive(),
+  exam_mode_question_count: z.coerce.number().int().positive(),
+  test_mode_question_count: z.coerce.number().int().positive(),
   max_duration_minutes: z.coerce.number().int().positive(),
   min_custom_duration_minutes: z.coerce.number().int().positive().default(1),
   minimum_questions: z.coerce.number().int().nonnegative().default(0),
@@ -36,6 +38,27 @@ export const assessmentOptionSchema = z.object({
       message: 'The maximum duration must be at least as large as each enabled preset duration.',
     });
   }
+
+  for (const [field, count] of [
+    ['exam_mode_question_count', input.exam_mode_question_count],
+    ['test_mode_question_count', input.test_mode_question_count],
+  ] as const) {
+    if (count <= input.minimum_questions) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: 'Preset question count must be greater than the exclusive minimum.',
+      });
+    }
+    if (input.maximum_questions != null && count > input.maximum_questions) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: 'Preset question count cannot exceed the assessment maximum.',
+      });
+    }
+  }
+
   if (input.maximum_questions != null && input.maximum_questions <= input.minimum_questions) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

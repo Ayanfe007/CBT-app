@@ -6,6 +6,7 @@ import {
   isAssessmentAvailable,
   isValidCustomDuration,
   isValidQuestionCount,
+  resolveQuestionCountForMode,
 } from './assessment-rules';
 
 describe('getAcademicLevelFromCourseCode', () => {
@@ -64,6 +65,23 @@ describe('question count rules', () => {
 
   it('returns no valid range when the pool cannot exceed the minimum', () => {
     expect(getQuestionCountBounds(10, 10, null, null)).toBeNull();
+  });
+});
+
+describe('mode-specific question counts', () => {
+  const bounds = getQuestionCountBounds(0, 40, 30, 40);
+
+  it('locks Exam/Test modes to their exact admin-configured counts', () => {
+    expect(resolveQuestionCountForMode('exam', 30, 30, bounds)).toBe(30);
+    expect(resolveQuestionCountForMode('test', 20, 20, bounds)).toBe(20);
+    expect(resolveQuestionCountForMode('test', 19, 20, bounds)).toBeNull();
+    expect(resolveQuestionCountForMode('exam', 31, 31, bounds)).toBeNull();
+  });
+
+  it('lets Custom Time choose any valid count without a preset count', () => {
+    expect(resolveQuestionCountForMode('custom', 17, null, bounds)).toBe(17);
+    expect(resolveQuestionCountForMode('custom', 0, null, bounds)).toBeNull();
+    expect(resolveQuestionCountForMode('custom', 31, null, bounds)).toBeNull();
   });
 });
 

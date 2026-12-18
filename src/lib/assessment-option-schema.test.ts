@@ -13,6 +13,8 @@ const validOption = {
   allow_custom_time: true,
   exam_mode_duration_minutes: 60,
   test_mode_duration_minutes: 30,
+  exam_mode_question_count: 20,
+  test_mode_question_count: 15,
   max_duration_minutes: 60,
   min_custom_duration_minutes: 1,
   minimum_questions: 10,
@@ -37,6 +39,17 @@ describe('assessmentOptionSchema', () => {
     expect(assessmentOptionSchema.safeParse({
       ...validOption,
       maximum_questions: 10,
+    }).success).toBe(false);
+  });
+
+  it('requires fixed preset counts to exceed the minimum and stay within the configured maximum', () => {
+    expect(assessmentOptionSchema.safeParse({
+      ...validOption,
+      exam_mode_question_count: 10,
+    }).success).toBe(false);
+    expect(assessmentOptionSchema.safeParse({
+      ...validOption,
+      test_mode_question_count: 26,
     }).success).toBe(false);
   });
 

@@ -40,6 +40,8 @@ interface AssessmentOption {
   allow_custom_time: boolean;
   exam_mode_duration_minutes: number;
   test_mode_duration_minutes: number;
+  exam_mode_question_count: number;
+  test_mode_question_count: number;
   max_duration_minutes: number;
   min_custom_duration_minutes: number;
   minimum_questions: number;
@@ -185,7 +187,7 @@ export default function AssessmentSelectionFlow({
       )
     : null;
 
-  const availableModes: Array<{ id: AssessmentRunMode; label: string; description: string; duration: number | null }> = [];
+  const availableModes: Array<{ id: AssessmentRunMode; label: string; description: string; duration: number | null; questionCount: number | null }> = [];
   if (selectedAssessment?.allow_exam_mode &&
     Number.isInteger(selectedAssessment.exam_mode_duration_minutes) &&
     selectedAssessment.exam_mode_duration_minutes > 0 &&
@@ -195,6 +197,7 @@ export default function AssessmentSelectionFlow({
       label: 'Exam Mode',
       description: 'A focused, exam-style sitting.',
       duration: selectedAssessment.exam_mode_duration_minutes,
+      questionCount: selectedAssessment.exam_mode_question_count,
     });
   }
   if (selectedAssessment?.allow_test_mode &&
@@ -206,21 +209,26 @@ export default function AssessmentSelectionFlow({
       label: 'Test Mode',
       description: 'A structured practice session.',
       duration: selectedAssessment.test_mode_duration_minutes,
+      questionCount: selectedAssessment.test_mode_question_count,
     });
   }
   if (selectedAssessment?.allow_custom_time && customBounds) {
     availableModes.push({
       id: 'custom',
       label: 'Custom Time',
-      description: 'Choose a duration that works for you.',
+      description: 'Choose a duration and question count that work for you.',
       duration: null,
+      questionCount: null,
     });
   }
 
   const selectedMode = availableModes.find((option) => option.id === mode) ?? null;
   const parsedQuestionCount = questionCount === '' ? NaN : Number(questionCount);
   const parsedCustomDuration = customDuration === '' ? NaN : Number(customDuration);
-  const validQuestionCount = isValidQuestionCount(parsedQuestionCount, questionBounds);
+  const effectiveQuestionCount = mode === 'custom'
+    ? parsedQuestionCount
+    : selectedMode?.questionCount ?? NaN;
+  const validQuestionCount = isValidQuestionCount(effectiveQuestionCount, questionBounds);
   const validDuration = mode === 'custom'
     ? Boolean(selectedAssessment && isValidCustomDuration(
         parsedCustomDuration,
@@ -314,7 +322,7 @@ export default function AssessmentSelectionFlow({
       assessmentId: selectedAssessment.id,
       mode,
       ...(mode === 'custom' ? { customDurationMinutes: parsedCustomDuration } : {}),
-      questionCount: parsedQuestionCount,
+      questionCount: effectiveQuestionCount,
     };
     const parsed = startTestSchema.safeParse(body);
     if (!parsed.success) {
@@ -684,7 +692,7 @@ export default function AssessmentSelectionFlow({
                 <StepHeading
                   number={4}
                   title="How do you want to take it?"
-                  description="Choose a mode, set your question count, review your plan, and start when you’re ready."
+                  description="Exam and Test use the administrator-set time and question count. In Custom Time, you can choose both within the allowed limits."
                 />
 
                 <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r from-slate-950 to-indigo-950 p-4 text-white">
@@ -701,7 +709,7 @@ export default function AssessmentSelectionFlow({
                 ) : (
                   <fieldset className="mt-7">
                     <legend className="text-sm font-extrabold text-slate-900">Choose your run mode</legend>
-                    <p className="mt-1 text-xs text-slate-500">The preset times are configured by your administrator.</p>
+                    <p className="mt-1 text-xs text-slate-500">Exam/Test time and question counts are preset by your administrator. Custom Time is adjustable within the limits shown.</p>
                     <div className="mt-4 grid gap-3 md:grid-cols-3">
                       {availableModes.map((option) => {
                         const selected = mode === option.id;
@@ -718,7 +726,7 @@ export default function AssessmentSelectionFlow({
                             <span className="min-w-0 flex-1">
                               <span className="block font-extrabold text-slate-950">{option.label}</span>
                               <span className="mt-1 block text-xs leading-5 text-slate-500">{option.description}</span>
-                              <span className="mt-3 inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-extrabold text-slate-700 shadow-sm">{option.id === 'custom' ? `${customBounds?.minMinutes}–${customBounds?.maxMinutes} min` : `${option.duration} min · preset`}</span>
+                              <span className="mt-3 inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-extrabold text-slate-700 shadow-sm">{option.id === 'custom' ? `${customBounds?.minMinutes}–${customBounds?.maxMinutes} min · choose questions` : `${option.duration} min · ${option.questionCount} questions · admin-set`}</span>
                             </span>
                           </label>
                         );
@@ -737,18 +745,38 @@ export default function AssessmentSelectionFlow({
 
                 <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.85fr)]">
                   <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
-                    <label htmlFor="question-count" className="block text-sm font-extrabold text-slate-900">How many questions?</label>
-                    <p className="mt-1 text-xs text-slate-500">Choose more than the administrator minimum, up to the available question pool.</p>
-                    {questionBounds ? (
+                    {mode === 'custom' ? (
                       <>
-                        <div className="mt-4 flex items-center gap-3">
-                          <input id="question-count" type="number" min={questionBounds.minExclusive + 1} max={questionBounds.maxInclusive} step={1} value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} className="w-full max-w-[180px] rounded-xl border border-slate-300 bg-white px-4 py-3 text-lg font-extrabold text-slate-950 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" />
-                          <span className="text-sm font-semibold text-slate-500">questions</span>
+                        <label htmlFor="question-count" className="block text-sm font-extrabold text-slate-900">Choose your question count</label>
+                        <p className="mt-1 text-xs text-slate-500">Custom Time lets you set the count within the admin minimum, maximum, course cap, and available pool.</p>
+                        {questionBounds ? (
+                          <>
+                            <div className="mt-4 flex items-center gap-3">
+                              <input id="question-count" type="number" min={questionBounds.minExclusive + 1} max={questionBounds.maxInclusive} step={1} value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} className="w-full max-w-[180px] rounded-xl border border-slate-300 bg-white px-4 py-3 text-lg font-extrabold text-slate-950 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" />
+                              <span className="text-sm font-semibold text-slate-500">questions</span>
+                            </div>
+                            <p className="mt-2 text-xs text-slate-500">Minimum: more than {questionBounds.minExclusive} · Maximum: {questionBounds.maxInclusive}</p>
+                          </>
+                        ) : (
+                          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">There are not enough questions to exceed the administrator minimum ({selectedAssessment.minimum_questions}). Ask an administrator to update the settings or question bank.</p>
+                        )}
+                      </>
+                    ) : mode === 'exam' || mode === 'test' ? (
+                      <>
+                        <p className="text-sm font-extrabold text-slate-900">Administrator-set question count</p>
+                        <div className="mt-4 flex items-end gap-3">
+                          <span className="text-4xl font-black tracking-tight text-indigo-800">{Number.isInteger(effectiveQuestionCount) ? effectiveQuestionCount : '—'}</span>
+                          <span className="pb-1 text-sm font-semibold text-slate-500">questions · locked for {selectedMode?.label}</span>
                         </div>
-                        <p className="mt-2 text-xs text-slate-500">Minimum: more than {questionBounds.minExclusive} · Maximum: {questionBounds.maxInclusive}</p>
+                        <p className="mt-2 text-xs text-slate-500">To choose a different question count, select Custom Time.</p>
+                        {!validQuestionCount && <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">The preset question count does not fit the current admin limits or question pool. Contact an administrator.</p>}
                       </>
                     ) : (
-                      <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">There are not enough questions to exceed the administrator minimum ({selectedAssessment.minimum_questions}). Ask an administrator to update the settings or question bank.</p>
+                      <>
+                        <p className="text-sm font-extrabold text-slate-900">Question count</p>
+                        <p className="mt-2 text-sm text-slate-500">Choose a mode above to see its admin-fixed count or set a Custom Time count.</p>
+                        {!questionBounds && <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">There are not enough questions to exceed the administrator minimum ({selectedAssessment.minimum_questions}).</p>}
+                      </>
                     )}
                   </div>
 
@@ -758,7 +786,7 @@ export default function AssessmentSelectionFlow({
                       <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Level</p><p className="mt-1 font-extrabold">{level}</p></div>
                       <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Course</p><p className="mt-1 truncate font-extrabold">{selectedCourse.course_code}</p></div>
                       <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Mode</p><p className="mt-1 truncate font-extrabold">{selectedMode?.label ?? (mode === 'custom' ? 'Custom Time' : 'Choose mode')}</p></div>
-                      <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Questions</p><p className="mt-1 font-extrabold">{Number.isInteger(parsedQuestionCount) ? parsedQuestionCount : '—'}</p></div>
+                      <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Questions</p><p className="mt-1 font-extrabold">{Number.isInteger(effectiveQuestionCount) ? effectiveQuestionCount : '—'}</p></div>
                     </div>
                     <p className="mt-4 text-xs leading-5 text-indigo-100">Your timer begins only after the server validates and creates your attempt.</p>
                   </div>

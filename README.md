@@ -56,12 +56,12 @@ cbt-app/
 | Item | Location | Status |
 |------|----------|--------|
 | schema.sql + migration | `supabase/` | Done |
-| Parser, shuffle, auth, assessment, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 17 files / 112 tests |
+| Parser, shuffle, auth, assessment, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 18 files / 121 tests |
 | Admin portal pages | `src/app/[adminSlug]/` + `src/components/admin/pages/` | Local wrong/unset-slug 404, legacy-route 404, no public HTML leak, and build verified; live admin DB auth pending |
 | Admin management APIs | `src/app/api/manage/` | Implemented; DB-backed admin guard on each route |
 | Student: signup, login, dashboard, tests, results, feedback | `src/app/` | Implemented locally; live email/DB integration pending |
 | Offline pause / heartbeat / IndexedDB / service worker | `src/lib/idb.ts`, `public/sw.js` | Implemented; keep existing exam-invariant tests passing |
-| Assessment options and attempt metadata | `supabase/migrations/009_assessment_options_and_attempt_config.sql`, `010_restrict_assessment_session_rpc.sql` | Applied to the connected Supabase project; additive, preserves existing attempts/results |
+| Assessment options and attempt metadata | `supabase/migrations/009_assessment_options_and_attempt_config.sql`, `010_restrict_assessment_session_rpc.sql`, `011_admin_preset_question_counts.sql` | Applied to the connected Supabase project; additive and preserves existing attempts/results |
 | README | `README.md` | Maintained |
 
 ## 1. Local setup
@@ -100,7 +100,7 @@ metadata, a sitemap, or `NEXT_PUBLIC_` configuration.
 Use the migration and production-safety instructions in §2. On the connected
 production database, do not rerun either migration numbered 007 or run the
 historical destructive migrations. The assessment schema was added separately
-through migrations 009 and 010.
+through migrations 009, 010, and 011.
 
 ### Run dev
 ```bash

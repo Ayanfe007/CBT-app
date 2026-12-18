@@ -94,6 +94,30 @@ export function isValidQuestionCount(
   );
 }
 
+/**
+ * Preset Exam/Test modes must use the administrator's exact count. Custom Time
+ * may use any whole count inside the same validated bounds.
+ */
+export function resolveQuestionCountForMode(
+  mode: AssessmentRunMode,
+  requestedCount: number,
+  configuredPresetCount: number | null | undefined,
+  bounds: QuestionCountBounds | null,
+): number | null {
+  if (mode === 'custom') {
+    return isValidQuestionCount(requestedCount, bounds) ? requestedCount : null;
+  }
+  if (
+    typeof configuredPresetCount !== 'number' ||
+    !Number.isInteger(configuredPresetCount) ||
+    requestedCount !== configuredPresetCount ||
+    !isValidQuestionCount(configuredPresetCount, bounds)
+  ) {
+    return null;
+  }
+  return configuredPresetCount;
+}
+
 export function isAssessmentAvailable(
   input: { is_active: boolean; available_from?: string | null; available_until?: string | null },
   now = new Date(),
