@@ -11,6 +11,10 @@ OTP (existing accounts can be completed through the migration flow), sign in
 with a unique username, choose an academic level, and select from active courses
 at that level. On time expiry the test auto-submits and grades.
 
+The admin Questions page accepts pasted question text, Word `.docx`, and text-based
+PDFs, with a preview before import. Scanned/image-only PDFs are not OCR'd. Admins
+can also select several questions within a course and delete them together.
+
 ## Folder structure
 
 ```
@@ -40,6 +44,7 @@ cbt-app/
 │   │   ├── db/               # Sessions, grading, timers, pause credit
 │   │   ├── idb.ts            # IndexedDB offline persistence
 │   │   ├── parser.ts         # Text → structured questions
+│   │   ├── question-document.ts # DOCX/PDF question text extraction
 │   │   ├── shuffle.ts        # Fisher-Yates question ordering
 │   │   └── supabase/admin.ts # Server-only service-role client
 ├── .env.example              # Copy to .env.local and fill in real values
@@ -56,7 +61,7 @@ cbt-app/
 | Item | Location | Status |
 |------|----------|--------|
 | schema.sql + migration | `supabase/` | Done |
-| Parser, shuffle, auth, assessment, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 18 files / 121 tests |
+| Parser, document import, shuffle, auth, assessment, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 19 files / 124 tests |
 | Admin portal pages | `src/app/[adminSlug]/` + `src/components/admin/pages/` | Local wrong/unset-slug 404, legacy-route 404, no public HTML leak, and build verified; live admin DB auth pending |
 | Admin management APIs | `src/app/api/manage/` | Implemented; DB-backed admin guard on each route |
 | Student: signup, login, dashboard, tests, results, feedback | `src/app/` | Implemented locally; live email/DB integration pending |
@@ -67,7 +72,7 @@ cbt-app/
 ## 1. Local setup
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 20.16+ (or 22.3+), required by the document PDF parser
 - A Supabase account (free tier)
 
 ### Install
@@ -186,8 +191,9 @@ resolve the existing project's team permissions rather than creating a new one.
 - [ ] Signup OTP and legacy completion tested; verified self-signups appear in admin and can be assigned
 - [ ] Courses created with correct `duration_minutes`, `questions_per_test`,
       `pass_mark_percent`, `max_attempts`, `max_pause_minutes`
-- [ ] Questions uploaded via the text parser; preview shows valid (green) /
-      failed (red); only valid questions saved
+- [ ] Questions imported from pasted text, .docx, or text-based PDF; preview
+      shows valid (green) / failed (red); only valid questions saved
+- [ ] Bulk-delete selected questions in a course only after verifying selection
 - [ ] Courses are active and have valid numeric codes; configure optional student attempt overrides in the assignment matrix if needed
 - [ ] Tested on two devices at the same time — confirm shuffles differ
 - [ ] Tested auto-submit: set a 1-minute timer, let it expire, confirm result

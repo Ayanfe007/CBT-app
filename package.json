@@ -2,6 +2,9 @@
   "name": "cbt-app",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=20.16.0 <21 || >=22.3.0"
+  },
   "description": "Admin-controlled Computer-Based Testing (CBT) web app — Next.js 14, Tailwind, Supabase",
   "scripts": {
     "dev": "next dev",
@@ -15,8 +18,10 @@
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.0",
     "jose": "^5.2.0",
+    "mammoth": "1.13.1",
     "next": "14.2.3",
     "nodemailer": "^10.6.4",
+    "pdf-parse": "2.4.5",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "tailwind-merge": "^2.2.0",

@@ -20,6 +20,7 @@ export default function QuestionsPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -60,10 +61,47 @@ export default function QuestionsPage() {
     const res = await fetch(`/api/manage/questions/${id}`, { method: 'DELETE' });
     setSubmitting(false);
     if (res.ok) {
+      setSelectedQuestionIds((current) => current.filter((selectedId) => selectedId !== id));
       loadQuestions();
       showToast('success', 'Question deleted successfully.');
     } else {
       showToast('error', 'Delete failed.');
+    }
+  }
+
+  function toggleQuestionSelection(questionId: string) {
+    setSelectedQuestionIds((current) => current.includes(questionId)
+      ? current.filter((id) => id !== questionId)
+      : [...current, questionId]);
+  }
+
+  function toggleAllQuestions() {
+    setSelectedQuestionIds((current) => current.length === questions.length
+      ? []
+      : questions.map((question) => question.id));
+  }
+
+  async function deleteSelectedQuestions() {
+    if (!selectedCourseId || selectedQuestionIds.length === 0) return;
+    const count = selectedQuestionIds.length;
+    if (!window.confirm(`Permanently delete ${count} selected question(s) from this course? This cannot be undone.`)) return;
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/manage/questions/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ course_id: selectedCourseId, question_ids: selectedQuestionIds }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.error || 'Could not delete the selected questions.');
+      setSelectedQuestionIds([]);
+      await loadQuestions();
+      showToast('success', `Deleted ${payload.deletedCount ?? count} question(s).`);
+    } catch (deleteError: any) {
+      showToast('error', deleteError.message || 'Could not delete the selected questions.');
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -88,43 +126,96 @@ export default function QuestionsPage() {
   }
 
   async function handleParse() {
-    const res = await fetch('/api/manage/questions/parse', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: parserText }),
-    });
-    const json = await res.json();
-    setParseValid(json.valid ?? []);
-    setParseErrors(json.errors ?? []);
-    setParseDone(true);
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await fetch('/api/manage/questions/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: parserText }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not parse the question text.');
+      setParseValid(json.valid ?? []);
+      setParseErrors(json.errors ?? []);
+      setParseDone(true);
+    } catch (parseError: any) {
+      setError(parseError.message || 'Could not parse the question text.');
+      setParseDone(false);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDocumentUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+
+    setSubmitting(true);
+    setError('');
+    setParseDone(false);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/manage/questions/parse', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not read the uploaded document.');
+      setParserText(json.sourceText ?? '');
+      setParseValid(json.valid ?? []);
+      setParseErrors(json.errors ?? []);
+      setParseDone(true);
+      showToast('success', `Read “${file.name}”. Review the preview before saving.`);
+    } catch (uploadError: any) {
+      setError(uploadError.message || 'Could not read the uploaded document.');
+      showToast('error', uploadError.message || 'Could not read the uploaded document.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function handleSaveParsed() {
     if (!selectedCourseId) { setError('Select a course first.'); return; }
+    if (parseValid.length === 0) { setError('There are no valid questions to save.'); return; }
     setSubmitting(true);
-    for (const q of parseValid) {
-      await fetch('/api/manage/questions', {
+    setError('');
+    try {
+      const res = await fetch('/api/manage/questions/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           course_id: selectedCourseId,
-          question_text: q.question_text,
-          option_a: q.option_a,
-          option_b: q.option_b,
-          option_c: q.option_c,
-          option_d: q.option_d,
-          correct_option: q.correct_option,
+          questions: parseValid.map((question) => ({
+            question_text: question.question_text,
+            option_a: question.option_a,
+            option_b: question.option_b,
+            option_c: question.option_c,
+            option_d: question.option_d,
+            correct_option: question.correct_option,
+          })),
         }),
       });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.error || 'Could not save the questions.');
+
+      const savedCount = Number(payload.createdCount) || parseValid.length;
+      setParseDone(false);
+      setParseValid([]);
+      setParseErrors([]);
+      setParserText('');
+      setShowParser(false);
+      setSelectedQuestionIds([]);
+      await loadQuestions();
+      showToast('success', `Saved ${savedCount} question(s) successfully.`);
+    } catch (saveError: any) {
+      setError(saveError.message || 'Could not save the questions.');
+      showToast('error', saveError.message || 'Could not save the questions.');
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
-    setParseDone(false);
-    setParseValid([]);
-    setParseErrors([]);
-    setParserText('');
-    setShowParser(false);
-    loadQuestions();
-    showToast('success', `Saved ${parseValid.length} question(s) successfully.`);
   }
 
   async function handleVerifyGrading() {
@@ -157,13 +248,13 @@ export default function QuestionsPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-slate-900">Questions</h1>
         <button
-          onClick={() => { setShowParser(true); setParseDone(false); }}
+          onClick={() => { setShowParser(true); setParseDone(false); setParserText(''); setParseValid([]); setParseErrors([]); setError(''); }}
           disabled={submitting}
           className={submitting
             ? "px-4 py-2 rounded-md bg-blue-400 text-white cursor-not-allowed"
             : "px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"}
         >
-          {submitting ? 'Submitting...' : '+ Upload Questions (paste text)'}
+          {submitting ? 'Submitting...' : '+ Upload / Paste Questions'}
         </button>
       </div>
 
@@ -187,7 +278,7 @@ export default function QuestionsPage() {
           <label className="block text-xs font-semibold text-slate-600 mb-1">Course</label>
           <select
             value={selectedCourseId}
-            onChange={(e) => setSelectedCourseId(e.target.value)}
+            onChange={(e) => { setSelectedQuestionIds([]); setSelectedCourseId(e.target.value); }}
             className="w-64 border border-slate-300 rounded px-3 py-2 text-sm bg-white"
           >
             <option value="">Select a course</option>
@@ -217,13 +308,33 @@ export default function QuestionsPage() {
 
       {selectedCourseId && (
         <div>
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-4 gap-3">
             <h2 className="text-lg font-bold text-slate-900">Questions ({questions.length})</h2>
+            <button
+              type="button"
+              onClick={() => void deleteSelectedQuestions()}
+              disabled={submitting || selectedQuestionIds.length === 0}
+              className="rounded-md border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Delete selected ({selectedQuestionIds.length})
+            </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse border border-slate-200">
               <thead>
                 <tr className="bg-slate-100 text-slate-600 text-xs uppercase">
+                  <th className="p-3 border border-slate-200">
+                    <label className="flex items-center gap-2 normal-case">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all questions in this course"
+                        checked={questions.length > 0 && selectedQuestionIds.length === questions.length}
+                        onChange={toggleAllQuestions}
+                        disabled={submitting || questions.length === 0}
+                      />
+                      Select
+                    </label>
+                  </th>
                   <th className="p-3 border border-slate-200">Question</th>
                   <th className="p-3 border border-slate-200">A</th>
                   <th className="p-3 border border-slate-200">B</th>
@@ -236,6 +347,15 @@ export default function QuestionsPage() {
               <tbody>
                 {questions.map((q) => (
                   <tr key={q.id} className="bg-white">
+                    <td className="p-3 border border-slate-200 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select question ${q.question_text.slice(0, 80)}`}
+                        checked={selectedQuestionIds.includes(q.id)}
+                        onChange={() => toggleQuestionSelection(q.id)}
+                        disabled={submitting}
+                      />
+                    </td>
                     <td className="p-3 border border-slate-200 text-sm">{q.question_text}</td>
                     <td className="p-3 border border-slate-200 text-sm">{q.option_a}</td>
                     <td className="p-3 border border-slate-200 text-sm">{q.option_b}</td>
@@ -275,21 +395,35 @@ export default function QuestionsPage() {
 
       <Modal open={showParser} onClose={() => setShowParser(false)} className="max-w-2xl">
         <h2 className="text-lg font-bold text-slate-900 mb-4">Upload Questions</h2>
+        {error && <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
         <p className="text-sm text-slate-600 mb-4">
-          Paste questions in the supported format:<br />
+          Upload one Word document (.docx) or text-based PDF, or paste the question text below. Scanned/image-only PDFs are not supported.
+          Questions should use this format:<br />
           <span className="font-mono text-xs">
             1. What is 15 - 7? a. 5 b. 6 c. 7 d. 8 [Ans: D]
           </span><br />
           <span className="font-mono text-xs text-slate-500">
-            Each question: number + question text + options a-d + [Ans: X] where X is the correct option letter.
+            Each question needs a number, question text, options A-D, and [Ans: X] with the correct option letter.
           </span>
         </p>
+        <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
+          <label htmlFor="question-document" className="mb-1 block text-xs font-semibold text-slate-700">Choose a question document (.docx or .pdf)</label>
+          <input
+            id="question-document"
+            type="file"
+            accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf"
+            disabled={submitting}
+            onChange={(event) => void handleDocumentUpload(event)}
+            className="block w-full text-sm text-slate-700 file:mr-3 file:rounded file:border-0 file:bg-white file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-700"
+          />
+          <p className="mt-1 text-xs text-slate-500">Maximum file size: 4 MB. The document is extracted for preview; it is not saved as an attachment.</p>
+        </div>
         <textarea
           required
           rows={10}
           className="w-full border border-slate-300 rounded px-3 py-2 text-sm font-mono mb-4"
           value={parserText}
-          onChange={(e) => setParserText(e.target.value)}
+          onChange={(e) => { setParserText(e.target.value); setParseDone(false); }}
         />
         <div className="flex gap-2 mb-4">
           <button
