@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { extractQuestionDocumentText, getQuestionDocumentKind } from './question-document';
+import { extractQuestionDocumentText, getQuestionDocumentKind, normalizeExtractedQuestionText } from './question-document';
 
 describe('question document import', () => {
   it('recognizes modern Word and PDF file extensions without case sensitivity', () => {
     expect(getQuestionDocumentKind('Questions.DOCX')).toBe('docx');
     expect(getQuestionDocumentKind('exam.pdf')).toBe('pdf');
+  });
+
+  it('removes standalone PDF page counters without altering surrounding text', () => {
+    expect(normalizeExtractedQuestionText('Option A\n-- 54 of 104 --\nOption B'))
+      .toBe('Option A\nOption B');
   });
 
   it('rejects unsupported or legacy document extensions', () => {

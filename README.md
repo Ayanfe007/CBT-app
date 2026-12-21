@@ -8,8 +8,11 @@ migration and backup, and concurrency load tests; these are not claimed complete
 Admins configure courses, questions, assignments, and exam settings through a
 server-guarded portal at a readable, configurable URL prefix. Students can create accounts through email
 OTP (existing accounts can be completed through the migration flow), sign in
-with a unique username, choose an academic level, and select from active courses
-at that level. On time expiry the test auto-submits and grades.
+with a unique username, choose an academic level, and build an account-saved
+course plan from all active courses at that level (no assignment prerequisite).
+The plan is available across devices. A shared, view-only past-questions Drive
+folder can also be linked from the dashboard when configured. On time expiry the
+test auto-submits and grades.
 
 The admin Questions page accepts pasted question text, Word `.docx`, and text-based
 PDFs, with a preview before import. Scanned/image-only PDFs are not OCR'd. Admins
@@ -28,12 +31,13 @@ cbt-app/
 │   ├── app/
 │   │   ├── [adminSlug]/      # Dynamic, server-guarded, noindex admin portal
 │   │   ├── login/ signup/    # Student sign-in and email-OTP signup
-│   │   ├── dashboard/        # Assigned courses
+│   │   ├── dashboard/        # Saved course plan and assessment flow
 │   │   ├── test/[sessionId]/ # Timed test, autosave, offline pause
 │   │   ├── result/[sessionId]/# Student result and feedback
 │   │   └── api/
 │   │       ├── auth/         # Student/admin login, OTP, reset, verification
 │   │       ├── manage/       # Management APIs; each checks DB-backed admin
+│   │       ├── student/      # Account-scoped course-plan persistence
 │   │       ├── test/         # start, heartbeat, answers, session, submit
 │   │       └── cron/finalize # Expired-session finalizer (CRON_SECRET)
 │   ├── components/
@@ -45,6 +49,8 @@ cbt-app/
 │   │   ├── idb.ts            # IndexedDB offline persistence
 │   │   ├── parser.ts         # Text → structured questions
 │   │   ├── question-document.ts # DOCX/PDF question text extraction
+│   │   ├── student-course-plan.ts # Course-plan validation and filtering
+│   │   ├── past-questions.ts # Google Drive folder URL validation
 │   │   ├── shuffle.ts        # Fisher-Yates question ordering
 │   │   └── supabase/admin.ts # Server-only service-role client
 ├── .env.example              # Copy to .env.local and fill in real values
@@ -61,12 +67,15 @@ cbt-app/
 | Item | Location | Status |
 |------|----------|--------|
 | schema.sql + migration | `supabase/` | Done |
-| Parser, document import, shuffle, auth, assessment, persistence, and timer-warning unit tests | `src/lib/` | Latest local run passed 19 files / 124 tests |
+| Parser, document import, shuffle, auth, assessment, course-plan, Drive-link, and timer-warning unit tests | `src/lib/` | Latest local run passed 21 files / 133 tests; TypeScript and production build passed |
 | Admin portal pages | `src/app/[adminSlug]/` + `src/components/admin/pages/` | Local wrong/unset-slug 404, legacy-route 404, no public HTML leak, and build verified; live admin DB auth pending |
 | Admin management APIs | `src/app/api/manage/` | Implemented; DB-backed admin guard on each route |
-| Student: signup, login, dashboard, tests, results, feedback | `src/app/` | Implemented locally; live email/DB integration pending |
+| Student: signup, login, dashboard, tests, results, feedback | `src/app/` | Course-plan persistence and feedback repair are implemented locally; migration 012 is applied; production request verification awaits the code deploy |
 | Offline pause / heartbeat / IndexedDB / service worker | `src/lib/idb.ts`, `public/sw.js` | Implemented; keep existing exam-invariant tests passing |
 | Assessment options and attempt metadata | `supabase/migrations/009_assessment_options_and_attempt_config.sql`, `010_restrict_assessment_session_rpc.sql`, `011_admin_preset_question_counts.sql` | Applied to the connected Supabase project; additive and preserves existing attempts/results |
+| Student course plans | `supabase/migrations/012_student_course_plans.sql`, `/api/student/course-plan` | Migration 012 applied; course IDs are checked against active courses at the chosen level |
+| Result feedback | `/api/test/feedback` | Uses authenticated server-side table upsert with safe database logging; needs production verification after code deploy |
+| Past-questions Drive link | `PAST_QUESTIONS_DRIVE_URL` | Dashboard card is ready; shared folder URL still needs to be configured |
 | README | `README.md` | Maintained |
 
 ## 1. Local setup
@@ -96,6 +105,7 @@ cp .env.example .env.local
 | `SESSION_SECRET` | Signed profile-session cookies; generate with `openssl rand -hex 32` |
 | `ADMIN_PORTAL_SLUG` | Readable server-side route prefix; defaults to `setquestions` (URL: `/setquestions/login`). Admin authentication and role checks remain mandatory. |
 | `CRON_SECRET` | Protects the expired-session finalizer; generate with `openssl rand -hex 32` |
+| `PAST_QUESTIONS_DRIVE_URL` | Optional shared view-only Google Drive folder URL shown on the student dashboard |
 
 Do not commit `.env.local` or set `ADMIN_PORTAL_SLUG` with a `NEXT_PUBLIC_`
 prefix. The slug is a route name, not an access credential; admin pages and APIs
@@ -105,7 +115,8 @@ still require an active DB-backed admin session.
 Use the migration and production-safety instructions in §2. On the connected
 production database, do not rerun either migration numbered 007 or run the
 historical destructive migrations. The assessment schema was added separately
-through migrations 009, 010, and 011.
+through migrations 009, 010, and 011; the additive student course-plan table is
+in migration 012 and is applied to the connected production project.
 
 ### Run dev
 ```bash

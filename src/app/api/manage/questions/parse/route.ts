@@ -24,7 +24,8 @@ export async function POST(req: Request) {
     let formData: FormData;
     try {
       formData = await req.formData();
-    } catch {
+    } catch (error) {
+      console.error('[questions-parse] could not read multipart form data:', error instanceof Error ? error.message : error);
       return NextResponse.json({ error: 'Could not read the uploaded form data.' }, { status: 400 });
     }
 
@@ -47,6 +48,11 @@ export async function POST(req: Request) {
       sourceFileName = file.name;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not extract text from this document.';
+      console.error('[questions-parse] document extraction failed:', {
+        fileName: file.name,
+        fileSize: file.size,
+        error: message,
+      });
       return NextResponse.json({ error: message }, { status: 422 });
     }
   } else {
@@ -63,7 +69,13 @@ export async function POST(req: Request) {
     text = parsedBody.data.text;
   }
 
-  const results = parseQuestions(text);
+  let results: ParseResult[];
+  try {
+    results = parseQuestions(text);
+  } catch (error) {
+    console.error('[questions-parse] question parser failed:', error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: 'The extracted text could not be parsed. Try pasting the text directly or splitting the document.' }, { status: 500 });
+  }
   const valid = results.filter(isParsedQuestion) as ParseResult[];
   const errors = results.filter((result) => !isParsedQuestion(result)) as ParseResult[];
 

@@ -11,6 +11,21 @@ function notAuthenticated() {
   return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
 }
 
+function logFeedbackDatabaseError(action: string, error: {
+  code?: string;
+  message: string;
+  details?: string;
+  hint?: string;
+}) {
+  // Keep Postgres/PostgREST details in server logs; never expose internals to students.
+  console.error(`[feedback] ${action} failed:`, {
+    code: error.code,
+    message: error.message,
+    details: error.details,
+    hint: error.hint,
+  });
+}
+
 export async function GET(req: Request) {
   const student = await verifyStudentSession();
   if (!student) return notAuthenticated();
@@ -27,7 +42,10 @@ export async function GET(req: Request) {
     .select('id, student_id, submitted_at')
     .eq('id', sessionId)
     .maybeSingle();
-  if (sessionError) return NextResponse.json({ error: 'Could not load feedback.' }, { status: 503 });
+  if (sessionError) {
+    logFeedbackDatabaseError('session lookup', sessionError);
+    return NextResponse.json({ error: 'Could not load feedback. Please try again.' }, { status: 503 });
+  }
   if (!session || session.student_id !== student.studentId || !session.submitted_at) {
     return NextResponse.json({ error: 'Feedback is unavailable for this session.' }, { status: 404 });
   }
@@ -38,7 +56,10 @@ export async function GET(req: Request) {
     .eq('session_id', sessionId)
     .eq('student_id', student.studentId)
     .maybeSingle();
-  if (error) return NextResponse.json({ error: 'Could not load feedback.' }, { status: 503 });
+  if (error) {
+    logFeedbackDatabaseError('feedback lookup', error);
+    return NextResponse.json({ error: 'Could not load feedback. Please try again.' }, { status: 503 });
+  }
 
   return NextResponse.json({ feedback: feedback ?? null });
 }
@@ -60,17 +81,51 @@ export async function POST(req: Request) {
   }
 
   const { sessionId, rating, comment } = parsed.data;
-  const { data, error } = await supabaseAdmin.rpc('save_test_feedback', {
-    p_session_id: sessionId,
-    p_student_id: student.studentId,
-    p_rating: rating ?? null,
-    p_comment: comment ?? null,
-  });
-  if (error) {
-    return NextResponse.json({ error: 'Feedback is unavailable for this session.' }, { status: 400 });
+  const { data: session, error: sessionError } = await supabaseAdmin
+    .from('test_sessions')
+    .select('id, student_id, course_id, submitted_at')
+    .eq('id', sessionId)
+    .maybeSingle();
+  if (sessionError) {
+    logFeedbackDatabaseError('session lookup before save', sessionError);
+    return NextResponse.json({ error: 'Could not verify this test session. Please try again.' }, { status: 503 });
+  }
+  if (!session || session.student_id !== student.studentId || !session.submitted_at) {
+    return NextResponse.json({ error: 'Feedback is unavailable for this session.' }, { status: 404 });
   }
 
-  const feedback = Array.isArray(data) ? data[0] : null;
-  if (!feedback) return NextResponse.json({ error: 'Feedback could not be saved.' }, { status: 503 });
+  const { data: existing, error: existingError } = await supabaseAdmin
+    .from('test_feedback')
+    .select('student_id')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (existingError) {
+    logFeedbackDatabaseError('existing feedback lookup', existingError);
+    return NextResponse.json({ error: 'Could not save feedback. Please try again.' }, { status: 503 });
+  }
+  if (existing && existing.student_id !== student.studentId) {
+    console.error('[feedback] existing record owner does not match the submitted session owner.');
+    return NextResponse.json({ error: 'Feedback could not be saved for this session.' }, { status: 409 });
+  }
+
+  const { data: feedback, error: saveError } = await supabaseAdmin
+    .from('test_feedback')
+    .upsert({
+      session_id: sessionId,
+      student_id: student.studentId,
+      course_id: session.course_id,
+      rating: rating ?? null,
+      comment: comment?.trim() || null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'session_id' })
+    .select('rating, comment, created_at, updated_at')
+    .maybeSingle();
+
+  if (saveError) {
+    logFeedbackDatabaseError('save', saveError);
+    return NextResponse.json({ error: 'Could not save feedback. Please try again.' }, { status: 503 });
+  }
+  if (!feedback) return NextResponse.json({ error: 'Feedback could not be saved. Please try again.' }, { status: 503 });
+
   return NextResponse.json({ ok: true, feedback });
 }

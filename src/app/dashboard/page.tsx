@@ -1,6 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
+import { filterPlannedCourseIds, isValidCoursePlanLevel } from '@/lib/student-course-plan';
+import { getGoogleDriveFolderUrl } from '@/lib/past-questions';
 import { redirect } from 'next/navigation';
 import AssessmentSelectionFlow from './assessment-selection-flow';
 
@@ -37,7 +39,7 @@ export default async function DashboardPage() {
 
   const coursesFromDb = courseRows ?? [];
   const courseIds = coursesFromDb.map((course) => course.id as string);
-  const [assignmentResult, sessionResult] = await Promise.all([
+  const [assignmentResult, sessionResult, coursePlanResult] = await Promise.all([
     supabaseAdmin
       .from('course_assignments')
       .select('course_id, attempts_override')
@@ -46,11 +48,35 @@ export default async function DashboardPage() {
       .from('test_sessions')
       .select('id, course_id, submitted_at, submit_type')
       .eq('student_id', student.studentId),
+    supabaseAdmin
+      .from('student_course_plans')
+      .select('selected_level, planned_course_ids')
+      .eq('student_id', student.studentId)
+      .maybeSingle(),
   ]);
 
   if (assignmentResult.error) {
     console.error('[dashboard] attempt overrides could not be loaded:', assignmentResult.error.message);
   }
+  if (coursePlanResult.error) {
+    console.error('[dashboard] saved course plan could not be loaded:', coursePlanResult.error.message);
+  }
+
+  let savedPlan: { level: number; courseIds: string[] } | null = null;
+  const storedLevel = coursePlanResult.data?.selected_level;
+  const storedCourseIds = coursePlanResult.data?.planned_course_ids;
+  if (
+    Number.isInteger(storedLevel) &&
+    isValidCoursePlanLevel(storedLevel) &&
+    Array.isArray(storedCourseIds)
+  ) {
+    const level = Number(storedLevel);
+    savedPlan = {
+      level,
+      courseIds: filterPlannedCourseIds(level, storedCourseIds as string[], coursesFromDb),
+    };
+  }
+
   let sessions: any[] = [];
   if (sessionResult.error) {
     console.error('[dashboard] attempt history unavailable:', sessionResult.error.message);
@@ -128,6 +154,8 @@ export default async function DashboardPage() {
       assessments={assessments}
       questionCounts={questionCounts}
       assessmentLoadError={assessmentLoadError}
+      initialPlan={savedPlan}
+      pastQuestionsUrl={getGoogleDriveFolderUrl(process.env.PAST_QUESTIONS_DRIVE_URL)}
     />
   );
 }

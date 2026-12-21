@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { startTestSchema } from '@/lib/validators';
 import {
@@ -12,6 +12,7 @@ import {
   isValidQuestionCount,
   type AssessmentRunMode,
 } from '@/lib/assessment-rules';
+import { filterPlannedCourseIds } from '@/lib/student-course-plan';
 
 interface StudentCourse {
   id: string;
@@ -117,16 +118,26 @@ export default function AssessmentSelectionFlow({
   assessments,
   questionCounts,
   assessmentLoadError,
+  initialPlan,
+  pastQuestionsUrl,
 }: {
   courses: StudentCourse[];
   assessments: AssessmentOption[];
   questionCounts: Record<string, number>;
   assessmentLoadError?: string;
+  initialPlan: { level: number; courseIds: string[] } | null;
+  pastQuestionsUrl: string | null;
 }) {
   const router = useRouter();
-  const [currentStep, setCurrentStep] = useState(1);
-  const [level, setLevel] = useState<number | null>(null);
-  const [plannedCourseIds, setPlannedCourseIds] = useState<string[]>([]);
+  const savedLevel = initialPlan && courses.some(
+    (course) => course.is_active && getAcademicLevelFromCourseCode(course.course_code) === initialPlan.level,
+  ) ? initialPlan.level : null;
+  const savedCourseIds = savedLevel == null
+    ? []
+    : filterPlannedCourseIds(savedLevel, initialPlan?.courseIds ?? [], courses);
+  const [currentStep, setCurrentStep] = useState(savedLevel == null ? 1 : savedCourseIds.length > 0 ? 3 : 2);
+  const [level, setLevel] = useState<number | null>(savedLevel);
+  const [plannedCourseIds, setPlannedCourseIds] = useState<string[]>(savedCourseIds);
   const [courseId, setCourseId] = useState('');
   const [assessmentId, setAssessmentId] = useState('');
   const [mode, setMode] = useState<AssessmentRunMode | ''>('');
@@ -134,6 +145,11 @@ export default function AssessmentSelectionFlow({
   const [questionCount, setQuestionCount] = useState('');
   const [startError, setStartError] = useState('');
   const [starting, setStarting] = useState(false);
+  const [planSaveStatus, setPlanSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [planHasSaved, setPlanHasSaved] = useState(savedLevel != null);
+  const [planSaveError, setPlanSaveError] = useState('');
+  const planSaveSequence = useRef(0);
+  const planSaveQueue = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const activeCourses = useMemo(() => courses.filter((course) => course.is_active), [courses]);
   const invalidCodeCount = useMemo(
@@ -255,6 +271,43 @@ export default function AssessmentSelectionFlow({
     return false;
   }
 
+  function saveCoursePlan(nextLevel: number, nextCourseIds: string[]): Promise<boolean> {
+    const sequence = ++planSaveSequence.current;
+    setPlanSaveStatus('saving');
+    setPlanSaveError('');
+
+    const request = planSaveQueue.current
+      .catch(() => false)
+      .then(async () => {
+        const response = await fetch('/api/student/course-plan', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ level: nextLevel, courseIds: nextCourseIds }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'Your course plan could not be saved.');
+        return true;
+      });
+
+    planSaveQueue.current = request;
+    void request.then(
+      () => {
+        if (sequence === planSaveSequence.current) {
+          setPlanSaveStatus('saved');
+          setPlanHasSaved(true);
+          setPlanSaveError('');
+        }
+      },
+      (error: unknown) => {
+        if (sequence === planSaveSequence.current) {
+          setPlanSaveStatus('error');
+          setPlanSaveError(error instanceof Error ? error.message : 'Your course plan could not be saved.');
+        }
+      },
+    );
+    return request;
+  }
+
   function resetAttemptConfiguration() {
     setAssessmentId('');
     setMode('');
@@ -269,16 +322,19 @@ export default function AssessmentSelectionFlow({
       setPlannedCourseIds([]);
       setCourseId('');
       resetAttemptConfiguration();
+      void saveCoursePlan(nextLevel, []);
     }
     setCurrentStep(2);
   }
 
   function updatePlannedCourses(nextIds: string[]) {
-    setPlannedCourseIds(nextIds);
-    if (courseId && !nextIds.includes(courseId)) {
+    const uniqueIds = Array.from(new Set(nextIds));
+    setPlannedCourseIds(uniqueIds);
+    if (courseId && !uniqueIds.includes(courseId)) {
       setCourseId('');
       resetAttemptConfiguration();
     }
+    if (level != null) void saveCoursePlan(level, uniqueIds);
   }
 
   function togglePlannedCourse(nextCourseId: string) {
@@ -332,6 +388,12 @@ export default function AssessmentSelectionFlow({
 
     setStarting(true);
     try {
+      const planSaved = await planSaveQueue.current.catch(() => false);
+      if (!planSaved) {
+        setStartError('Your course plan could not be saved. Please wait, try saving again, and then start the assessment.');
+        return;
+      }
+
       const response = await fetch('/api/test/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -396,6 +458,29 @@ export default function AssessmentSelectionFlow({
             </div>
           </div>
         </header>
+
+        <p aria-live="polite" className={`rounded-xl px-4 py-3 text-sm ${planSaveStatus === 'error' ? 'border border-red-200 bg-red-50 text-red-800' : planSaveStatus === 'saving' ? 'border border-indigo-100 bg-indigo-50 text-indigo-800' : 'border border-emerald-100 bg-emerald-50 text-emerald-800'}`}>
+          {planSaveStatus === 'saving'
+            ? 'Saving your course plan to your account…'
+            : planSaveStatus === 'error'
+              ? `The latest course-plan change was not saved. ${planSaveError}`
+              : planHasSaved
+                ? 'Your course plan is saved to your account and will be available on your other devices.'
+                : 'Choose a level and courses to save your course plan to your account.'}
+        </p>
+
+        {pastQuestionsUrl && (
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-orange-50 p-5 shadow-lg shadow-amber-100/60">
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-700">Study resource</p>
+              <h2 className="mt-1 text-lg font-extrabold text-slate-950">Past questions</h2>
+              <p className="mt-1 text-sm text-slate-600">Open the shared view-only folder to practise with past questions.</p>
+            </div>
+            <a href={pastQuestionsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-amber-700 px-4 py-2.5 text-sm font-extrabold text-white shadow-md shadow-amber-200 transition hover:bg-amber-800">
+              Open shared folder <ArrowRightIcon />
+            </a>
+          </section>
+        )}
 
         {inProgressCourses.length > 0 && (
           <section className="rounded-3xl border border-sky-200 bg-gradient-to-r from-sky-50 via-white to-indigo-50 p-5 shadow-lg shadow-sky-100/70 sm:flex sm:items-center sm:justify-between sm:gap-5">
@@ -587,8 +672,17 @@ export default function AssessmentSelectionFlow({
                 <StepHeading
                   number={3}
                   title="Choose one course to start with"
-                  description="Pick a single course from your list. Then choose the available assessment you want to take now."
+                  description="Your saved course list is ready. Pick one course now; you can manage the list or change your level separately at any time."
                 />
+
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setCurrentStep(2)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-extrabold text-indigo-800 transition hover:bg-indigo-100">
+                    Manage, add, or remove courses
+                  </button>
+                  <button type="button" onClick={() => { setCourseId(''); resetAttemptConfiguration(); setCurrentStep(1); }} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-700 transition hover:bg-slate-50">
+                    Change level
+                  </button>
+                </div>
 
                 {plannedCourses.length === 0 ? (
                   <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Your course list is empty. Go back and select at least one course.</div>

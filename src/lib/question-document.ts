@@ -12,12 +12,15 @@ export function getQuestionDocumentKind(fileName: string): QuestionDocumentKind 
   return null;
 }
 
-function normalizeExtractedText(text: string): string {
+export function normalizeExtractedQuestionText(text: string): string {
   return text
     .replace(/\u0000/g, '')
     .replace(/\u00a0/g, ' ')
     .replace(/\r\n?/g, '\n')
     .replace(/\f/g, '\n')
+    // Remove page counters emitted by some PDF text layers so they do not
+    // become part of an answer option during question parsing.
+    .replace(/^[ \t]*--[ \t]*\d+[ \t]+of[ \t]+\d+[ \t]*--[ \t]*\n?/gim, '')
     .trim();
 }
 
@@ -49,7 +52,7 @@ export async function extractQuestionDocumentText(
     }
   }
 
-  const normalized = normalizeExtractedText(text);
+  const normalized = normalizeExtractedQuestionText(text);
   if (!normalized) {
     throw new Error('No selectable text was found. Scanned/image-only documents are not supported; use a text-based PDF or Word document.');
   }

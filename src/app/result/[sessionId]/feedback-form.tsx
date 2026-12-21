@@ -21,8 +21,9 @@ export default function FeedbackForm({ sessionId }: { sessionId: string }) {
       headers: { 'Cache-Control': 'no-store' },
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error('Feedback form is unavailable.');
-        return response.json();
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'Feedback form is unavailable.');
+        return payload;
       })
       .then((payload: { feedback: Feedback | null }) => {
         if (cancelled || !payload.feedback) return;

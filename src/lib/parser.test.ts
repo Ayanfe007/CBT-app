@@ -32,6 +32,16 @@ describe('parser', () => {
     expect(qs[0].correct_option).toBe('B');
   });
 
+  it('keeps a bare numeric continuation line inside the preceding answer option', () => {
+    const input = `1. Which offset is invalid?\nA. 1283\nB. 2258\nC. 2224\nD. The offset must be less than\n975)\n[Ans: D]\n2. Next question?\na. One\nb. Two\nc. Three\nd. Four\n[Ans: A]`;
+    const results = parseQuestions(input);
+    const qs = questionsOnly(results);
+    expect(results).toHaveLength(2);
+    expect(qs).toHaveLength(2);
+    expect(qs[0].option_d).toBe('The offset must be less than 975)');
+    expect(qs[1].question_text).toBe('Next question?');
+  });
+
   it('handles Q1. / Q1: / 1) numbering', () => {
     const input = `Q1. What is HTML? a. Markup b. Snake c. Bird d. Car [Ans: A]
 2) What is CSS? a. Style b. Soup c. Sand d. Rock [Ans: A]

@@ -160,18 +160,48 @@ export default function QuestionsPage() {
       formData.append('file', file);
       const res = await fetch('/api/manage/questions/parse', {
         method: 'POST',
+        headers: { Accept: 'application/json' },
         body: formData,
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Could not read the uploaded document.');
-      setParserText(json.sourceText ?? '');
-      setParseValid(json.valid ?? []);
-      setParseErrors(json.errors ?? []);
+      const responseText = await res.text();
+      let payload: any = {};
+      try {
+        payload = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        console.error('[question-document-upload] server returned a non-JSON response:', {
+          status: res.status,
+          contentType: res.headers.get('content-type'),
+          responsePreview: responseText.slice(0, 500),
+        });
+      }
+      if (!res.ok) {
+        const message = typeof payload.error === 'string'
+          ? payload.error
+          : `The upload service returned HTTP ${res.status}. Try again; if it continues, share this status with an administrator.`;
+        console.error('[question-document-upload] request failed:', {
+          status: res.status,
+          fileSize: file.size,
+          contentType: res.headers.get('content-type'),
+        });
+        throw new Error(message);
+      }
+      if (!Array.isArray(payload.valid) || !Array.isArray(payload.errors)) {
+        throw new Error('The upload service returned an incomplete preview. Please try again.');
+      }
+      setParserText(typeof payload.sourceText === 'string' ? payload.sourceText : '');
+      setParseValid(payload.valid);
+      setParseErrors(payload.errors);
       setParseDone(true);
       showToast('success', `Read “${file.name}”. Review the preview before saving.`);
-    } catch (uploadError: any) {
-      setError(uploadError.message || 'Could not read the uploaded document.');
-      showToast('error', uploadError.message || 'Could not read the uploaded document.');
+    } catch (uploadError: unknown) {
+      const message = uploadError instanceof Error
+        ? uploadError.message
+        : 'Could not read the uploaded document.';
+      if (uploadError instanceof TypeError && /fetch|network/i.test(uploadError.message)) {
+        console.error('[question-document-upload] network request failed:', { fileSize: file.size, error: uploadError.message });
+      }
+      setError(message);
+      showToast('error', message);
     } finally {
       setSubmitting(false);
     }

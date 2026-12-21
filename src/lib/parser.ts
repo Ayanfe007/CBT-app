@@ -42,8 +42,8 @@ const ANSWER_TAGS: RegExp[] = [
   /\bCorrect\s*:\s*([A-D])\b/i,
 ];
 
-/** Matches a question number at the start of a line: 1. 1) Q1. Q1: */
-const QUESTION_START = /^\s*(?:\d+[\.\)]|Q\d+[\.:])\s*/;
+/** Matches a question prefix followed by text, so a bare numeric continuation like "975)" is not a new question. */
+const QUESTION_START = /^\s*(?:\d+[\.\)]|Q\d+[\.:])\s*(?=\S)/;
 
 /** Matches an option at the start of a line: a. a) (a) A: */
 const SEPARATE_OPTION = /^\s*(?:([a-dA-D])[\.\):]|\(([a-dA-D])\))\s*(.*)$/i;
