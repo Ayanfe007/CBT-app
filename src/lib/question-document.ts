@@ -1,63 +1,101 @@
 import mammoth from 'mammoth';
-import { PDFParse } from 'pdf-parse';
+import { extractText, getDocumentProxy } from 'unpdf';
+import {
+  getQuestionDocumentKind,
+  hasDocxZipSignature,
+  hasPdfSignature,
+  MAX_EXTRACTED_QUESTION_TEXT_CHARACTERS,
+  normalizeExtractedQuestionText,
+  SCANNED_PDF_MESSAGE,
+  type QuestionDocumentKind,
+} from './question-document.shared';
 
-export const MAX_QUESTION_DOCUMENT_BYTES = 4 * 1024 * 1024;
-export const MAX_EXTRACTED_QUESTION_TEXT_CHARACTERS = 500_000;
+export type QuestionDocumentErrorStatus = 400 | 413 | 422;
 
-export type QuestionDocumentKind = 'docx' | 'pdf';
-
-export function getQuestionDocumentKind(fileName: string): QuestionDocumentKind | null {
-  const extension = fileName.trim().toLowerCase().split('.').pop();
-  if (extension === 'docx' || extension === 'pdf') return extension;
-  return null;
+export class QuestionDocumentError extends Error {
+  constructor(message: string, readonly status: QuestionDocumentErrorStatus) {
+    super(message);
+    this.name = 'QuestionDocumentError';
+  }
 }
 
-export function normalizeExtractedQuestionText(text: string): string {
-  return text
-    .replace(/\u0000/g, '')
-    .replace(/\u00a0/g, ' ')
-    .replace(/\r\n?/g, '\n')
-    .replace(/\f/g, '\n')
-    // Remove page counters emitted by some PDF text layers so they do not
-    // become part of an answer option during question parsing.
-    .replace(/^[ \t]*--[ \t]*\d+[ \t]+of[ \t]+\d+[ \t]*--[ \t]*\n?/gim, '')
-    .trim();
+function isPdfInputError(error: unknown): boolean {
+  return error instanceof Error && [
+    'InvalidPDFException',
+    'FormatError',
+    'MissingPDFException',
+    'PasswordException',
+  ].includes(error.name);
 }
 
-/** Extracts selectable text only; image-only/scanned documents need OCR. */
+/** Extracts selectable text only; image-only/scanned PDFs need OCR. */
 export async function extractQuestionDocumentText(
   fileName: string,
   bytes: Uint8Array,
 ): Promise<string> {
   const kind = getQuestionDocumentKind(fileName);
-  if (!kind) throw new Error('Choose a Word document (.docx) or a PDF file.');
+  if (!kind) {
+    throw new QuestionDocumentError('Upload a Word document (.docx) or a PDF file.', 400);
+  }
+  if (bytes.length === 0) {
+    throw new QuestionDocumentError('The selected document is empty.', 400);
+  }
 
   let text: string;
   if (kind === 'docx') {
-    if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-      throw new Error('This does not appear to be a valid .docx document.');
+    if (!hasDocxZipSignature(bytes)) {
+      throw new QuestionDocumentError('The selected file is not a valid Word document.', 400);
     }
-    const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
-    text = result.value;
-  } else {
-    if (bytes.length < 5 || Buffer.from(bytes.subarray(0, 5)).toString('ascii') !== '%PDF-') {
-      throw new Error('This does not appear to be a valid PDF file.');
-    }
-    const parser = new PDFParse({ data: new Uint8Array(bytes) });
     try {
-      const result = await parser.getText();
-      text = result.text;
+      const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
+      text = result.value;
+    } catch {
+      throw new QuestionDocumentError('The selected Word document is invalid or corrupted.', 400);
+    }
+  } else {
+    if (!hasPdfSignature(bytes)) {
+      throw new QuestionDocumentError('The selected file is not a valid PDF.', 400);
+    }
+
+    let pdf;
+    try {
+      pdf = await getDocumentProxy(bytes);
+    } catch (error) {
+      if (isPdfInputError(error)) {
+        throw new QuestionDocumentError('The selected PDF is invalid or corrupted.', 400);
+      }
+      throw error;
+    }
+
+    try {
+      try {
+        const result = await extractText(pdf);
+        // unpdf's mergePages option collapses all whitespace, removing the line
+        // boundaries that the question-bank parser relies on.
+        text = result.text.join('\n');
+      } catch (error) {
+        if (isPdfInputError(error)) {
+          throw new QuestionDocumentError('The selected PDF is invalid or corrupted.', 400);
+        }
+        throw error;
+      }
     } finally {
-      await parser.destroy();
+      await pdf.destroy();
     }
   }
 
   const normalized = normalizeExtractedQuestionText(text);
   if (!normalized) {
-    throw new Error('No selectable text was found. Scanned/image-only documents are not supported; use a text-based PDF or Word document.');
+    if (kind === 'pdf') throw new QuestionDocumentError(SCANNED_PDF_MESSAGE, 422);
+    throw new QuestionDocumentError('No selectable text was found in this Word document.', 400);
   }
   if (normalized.length > MAX_EXTRACTED_QUESTION_TEXT_CHARACTERS) {
-    throw new Error('The extracted text is too large. Split the document into smaller files and upload them separately.');
+    throw new QuestionDocumentError(
+      'This document contains too much text to preview. Split it into smaller files and try again.',
+      413,
+    );
   }
   return normalized;
 }
+
+export type { QuestionDocumentKind };

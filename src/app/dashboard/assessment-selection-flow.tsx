@@ -50,45 +50,11 @@ interface AssessmentOption {
 }
 
 const FLOW_STEPS = [
-  { title: 'Pick your level', shortTitle: 'Level' },
-  { title: 'Build your course list', shortTitle: 'My courses' },
-  { title: 'Choose one to start', shortTitle: 'Pick a course' },
-  { title: 'Choose your mode', shortTitle: 'Start' },
+  { title: 'Choose your level', shortTitle: 'Level' },
+  { title: 'Choose your courses', shortTitle: 'Courses' },
+  { title: 'Pick a course', shortTitle: 'Course' },
+  { title: 'Set up your assessment', shortTitle: 'Assessment' },
 ] as const;
-
-const COURSE_ACCENTS = [
-  'from-sky-500 to-cyan-400',
-  'from-violet-500 to-fuchsia-400',
-  'from-emerald-500 to-teal-400',
-  'from-amber-500 to-orange-400',
-  'from-rose-500 to-pink-400',
-  'from-indigo-500 to-blue-400',
-] as const;
-
-function ArrowRightIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" className={className} viewBox="0 0 20 20" fill="none">
-      <path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CheckIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" className={className} viewBox="0 0 20 20" fill="none">
-      <path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function SparklesIcon() {
-  return (
-    <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none">
-      <path d="m12 2 1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2Z" fill="currentColor" />
-      <path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z" fill="currentColor" />
-    </svg>
-  );
-}
 
 function StepHeading({
   number,
@@ -100,15 +66,10 @@ function StepHeading({
   description: string;
 }) {
   return (
-    <div className="flex items-start gap-4">
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-black text-white shadow-lg shadow-indigo-200">
-        0{number}
-      </span>
-      <div>
-        <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-indigo-600">Step 0{number} <span className="text-slate-400">/ 04</span></p>
-        <h2 className="mt-1 text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">{title}</h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">{description}</p>
-      </div>
+    <div className="student-flow-heading">
+      <p className="caption-4">Step {number} of 4</p>
+      <h2 className="heading-5">{title}</h2>
+      <p className="body-6">{description}</p>
     </div>
   );
 }
@@ -210,8 +171,8 @@ export default function AssessmentSelectionFlow({
     selectedAssessment.exam_mode_duration_minutes <= selectedAssessment.max_duration_minutes) {
     availableModes.push({
       id: 'exam',
-      label: 'Exam Mode',
-      description: 'A focused, exam-style sitting.',
+      label: 'Exam',
+      description: 'A timed exam using the settings chosen for this course.',
       duration: selectedAssessment.exam_mode_duration_minutes,
       questionCount: selectedAssessment.exam_mode_question_count,
     });
@@ -222,8 +183,8 @@ export default function AssessmentSelectionFlow({
     selectedAssessment.test_mode_duration_minutes <= selectedAssessment.max_duration_minutes) {
     availableModes.push({
       id: 'test',
-      label: 'Test Mode',
-      description: 'A structured practice session.',
+      label: 'Practice test',
+      description: 'A timed practice session using the settings chosen for this course.',
       duration: selectedAssessment.test_mode_duration_minutes,
       questionCount: selectedAssessment.test_mode_question_count,
     });
@@ -231,8 +192,8 @@ export default function AssessmentSelectionFlow({
   if (selectedAssessment?.allow_custom_time && customBounds) {
     availableModes.push({
       id: 'custom',
-      label: 'Custom Time',
-      description: 'Choose a duration and question count that work for you.',
+      label: 'Custom time',
+      description: 'Choose a time and question count that work for you.',
       duration: null,
       questionCount: null,
     });
@@ -421,78 +382,87 @@ export default function AssessmentSelectionFlow({
   }
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(ellipse_at_top_left,_#edf2ff_0%,_#f7f8ff_38%,_#f8fafc_100%)] text-slate-900">
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
-        <header className="relative isolate overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-800 p-6 text-white shadow-2xl shadow-indigo-200/70 sm:p-9">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-28 h-80 w-80 rounded-full bg-cyan-300/20 blur-3xl" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 left-1/3 h-80 w-80 rounded-full bg-fuchsia-400/20 blur-3xl" />
-          <div className="relative z-10 flex flex-wrap items-start justify-between gap-5">
-            <div className="max-w-3xl">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-cyan-100 backdrop-blur">
-                <SparklesIcon /> Gracious CBT · Student portal
-              </div>
-              <h1 className="mt-5 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">
-                Make your next <span className="bg-gradient-to-r from-cyan-200 to-fuchsia-200 bg-clip-text text-transparent">great result.</span>
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-indigo-100 sm:text-base">
-                Build your course list, choose what to focus on today, and get straight into your assessment.
-              </p>
-            </div>
-            <a href="/api/auth/student/logout" className="relative z-10 inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white backdrop-blur transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/40">
-              Sign out <span aria-hidden="true">↗</span>
-            </a>
-          </div>
+    <main className="student-dashboard">
+      <div className="student-shell">
+        <nav className="student-topbar" aria-label="Student account">
+          <a href="/dashboard" className="student-brand" aria-label="Gracious CBT student dashboard">
+            <span className="student-brand-copy">
+              <span className="title-3 student-brand-name">Gracious CBT</span>
+              <span className="caption-5 student-brand-context">Student portal</span>
+            </span>
+          </a>
+          <a href="/api/auth/student/logout" className="button-sm student-signout">Sign out</a>
+        </nav>
 
-          <div className="relative z-10 mt-7 grid grid-cols-2 gap-3 sm:max-w-2xl sm:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-200">Your level</p>
-              <p className="mt-1 text-lg font-extrabold">{level != null ? `${level} level` : 'Not chosen'}</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-200">Course plan</p>
-              <p className="mt-1 text-lg font-extrabold">{plannedCourseIds.length} selected</p>
-            </div>
-            <div className="col-span-2 rounded-2xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-sm sm:col-span-1">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-200">Your next step</p>
-              <p className="mt-1 text-lg font-extrabold">{FLOW_STEPS[currentStep - 1]?.shortTitle}</p>
-            </div>
+        <header className="student-welcome">
+          <div className="student-welcome-copy">
+            <p className="caption-4 student-eyebrow">Student dashboard</p>
+            <h1 className="heading-3 student-welcome-title">What would you like to study today?</h1>
+            <p className="body-6">
+              {level != null && plannedCourseIds.length > 0
+                ? `Your ${level} level plan is ready. Choose a course to get started.`
+                : 'Start by choosing your level, then add the courses you want to practise.'}
+            </p>
           </div>
+          <aside className="student-plan-card" aria-label="Your course plan">
+            <p className="caption-4">Your plan</p>
+            {level != null ? (
+              <>
+                <p className="title-2 student-plan-level">{level} level</p>
+                <p className="body-6 student-plan-count">
+                  {plannedCourseIds.length} {plannedCourseIds.length === 1 ? 'course' : 'courses'} selected
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="title-2 student-plan-level">Not set yet</p>
+                <p className="body-6 student-plan-count">Choose a level to make your plan.</p>
+              </>
+            )}
+          </aside>
         </header>
 
-        <p aria-live="polite" className={`rounded-xl px-4 py-3 text-sm ${planSaveStatus === 'error' ? 'border border-red-200 bg-red-50 text-red-800' : planSaveStatus === 'saving' ? 'border border-indigo-100 bg-indigo-50 text-indigo-800' : 'border border-emerald-100 bg-emerald-50 text-emerald-800'}`}>
-          {planSaveStatus === 'saving'
-            ? 'Saving your course plan to your account…'
-            : planSaveStatus === 'error'
-              ? `The latest course-plan change was not saved. ${planSaveError}`
-              : planHasSaved
-                ? 'Your course plan is saved to your account and will be available on your other devices.'
-                : 'Choose a level and courses to save your course plan to your account.'}
+        <p
+          role="status"
+          aria-live="polite"
+          className={`body-6 student-save-status student-save-status--${planSaveStatus === 'saved' && !planHasSaved ? 'idle' : planSaveStatus}`}
+        >
+          <span className="student-save-dot" aria-hidden="true" />
+          <span>
+            {planSaveStatus === 'saving'
+              ? 'Saving your course plan.'
+              : planSaveStatus === 'error'
+                ? `The latest change was not saved. ${planSaveError}`
+                : planHasSaved
+                  ? 'Your plan is saved to your account, so you can pick it up on another device.'
+                  : 'Choose a level and courses to save your plan.'}
+          </span>
         </p>
 
         {pastQuestionsUrl && (
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-orange-50 p-5 shadow-lg shadow-amber-100/60">
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-700">Study resource</p>
-              <h2 className="mt-1 text-lg font-extrabold text-slate-950">Past questions</h2>
-              <p className="mt-1 text-sm text-slate-600">Open the shared view-only folder to practise with past questions.</p>
+          <section className="student-callout student-callout--resource" aria-label="Past questions resource">
+            <div className="student-callout-copy">
+              <p className="caption-4">Optional study resource</p>
+              <h2 className="title-2">Past questions</h2>
+              <p className="body-6">Open the shared folder to practise with past questions.</p>
             </div>
-            <a href={pastQuestionsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-amber-700 px-4 py-2.5 text-sm font-extrabold text-white shadow-md shadow-amber-200 transition hover:bg-amber-800">
-              Open shared folder <ArrowRightIcon />
+            <a href={pastQuestionsUrl} target="_blank" rel="noopener noreferrer" className="button-sm student-button student-button--secondary">
+              Open folder
             </a>
           </section>
         )}
 
         {inProgressCourses.length > 0 && (
-          <section className="rounded-3xl border border-sky-200 bg-gradient-to-r from-sky-50 via-white to-indigo-50 p-5 shadow-lg shadow-sky-100/70 sm:flex sm:items-center sm:justify-between sm:gap-5">
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-sky-700">Pick up where you left off</p>
-              <h2 className="mt-1 text-lg font-extrabold text-slate-950">You have an assessment in progress</h2>
-              <p className="mt-1 text-sm text-slate-600">Your saved answers and server-side timer are ready when you are.</p>
+          <section className="student-callout student-callout--resume" aria-label="Assessments in progress">
+            <div className="student-callout-copy">
+              <p className="caption-4">Pick up where you left off</p>
+              <h2 className="title-2">You have an assessment in progress</h2>
+              <p className="body-6">Your answers and time are saved. Continue when you are ready.</p>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2 sm:mt-0">
+            <div className="student-callout-actions">
               {inProgressCourses.map((course) => (
-                <a key={course.id} href={`/test/${course.in_progress_session_id}`} className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-sky-200 transition hover:bg-sky-800">
-                  Resume {course.course_code} <ArrowRightIcon />
+                <a key={course.id} href={`/test/${course.in_progress_session_id}`} className="button-sm student-button student-button--primary">
+                  Resume {course.course_code}
                 </a>
               ))}
             </div>
@@ -500,413 +470,504 @@ export default function AssessmentSelectionFlow({
         )}
 
         {assessmentLoadError && (
-          <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            Assessment options could not be loaded. Ask an administrator to verify the assessment setup and database migration. {assessmentLoadError}
+          <div role="alert" className="body-6 student-alert student-alert--warning">
+            Assessment options could not be loaded. Ask an administrator to check the setup. {assessmentLoadError}
           </div>
         )}
 
-        <nav aria-label="Assessment setup progress" className="rounded-3xl border border-white bg-white/90 p-3 shadow-xl shadow-indigo-100/50 backdrop-blur sm:p-4">
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <nav aria-label="Assessment setup progress" className="student-stepper">
+          <ol className="student-stepper-list">
             {FLOW_STEPS.map((step, index) => {
               const stepNumber = index + 1;
               const completed = stepComplete[index];
               const enabled = canVisitStep(stepNumber);
               return (
-                <li key={step.title}>
+                <li key={step.title} className="student-stepper-item">
                   <button
                     type="button"
                     onClick={() => setCurrentStep(stepNumber)}
                     disabled={!enabled}
                     aria-current={currentStep === stepNumber ? 'step' : undefined}
-                    className={`flex min-h-[68px] w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 ${currentStep === stepNumber ? 'bg-indigo-50 ring-1 ring-indigo-200' : 'hover:bg-slate-50'} disabled:cursor-not-allowed disabled:opacity-45`}
+                    className={`student-stepper-button ${completed ? 'is-complete' : ''}`}
                   >
-                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-black ${completed ? 'bg-emerald-500 text-white' : currentStep === stepNumber ? 'bg-indigo-700 text-white shadow-md shadow-indigo-200' : 'bg-slate-100 text-slate-500'}`}>
-                      {completed ? <CheckIcon /> : `0${stepNumber}`}
+                    <span className="caption-3 student-stepper-index" aria-hidden="true">
+                      {stepNumber}
                     </span>
-                    <span className="min-w-0">
-                      <span className="block text-[9px] font-extrabold uppercase tracking-[0.15em] text-slate-400">STEP 0{stepNumber}</span>
-                      <span className={`mt-0.5 block text-xs font-extrabold sm:text-sm ${currentStep === stepNumber ? 'text-indigo-950' : 'text-slate-700'}`}>{step.shortTitle}</span>
+                    <span className="student-stepper-copy">
+                      <span className="caption-5">Step {stepNumber}</span>
+                      <span className="title-4">{step.shortTitle}</span>
                     </span>
                   </button>
                 </li>
               );
             })}
           </ol>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-            <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-fuchsia-500 transition-all duration-500" style={{ width: `${((currentStep - 1) / 3) * 100}%` }} />
+          <div className="student-progress" aria-hidden="true">
+            <div className="student-progress-fill" style={{ width: `${((currentStep - 1) / 3) * 100}%` }} />
           </div>
         </nav>
 
-        {activeCourses.length === 0 ? (
-          <section className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl shadow-indigo-100/50">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700"><SparklesIcon /></span>
-            <h2 className="mt-4 text-xl font-extrabold text-slate-950">No active courses just yet</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">There are no open courses at the moment. Please check back later.</p>
-          </section>
-        ) : (
-          <>
-            {currentStep === 1 && (
-              <section className="rounded-[2rem] border border-white bg-white p-5 shadow-xl shadow-indigo-100/60 sm:p-8">
-                <StepHeading
-                  number={1}
-                  title="Where are you in your journey?"
-                  description="Choose your academic level and we’ll bring the matching courses into view."
-                />
-                {levels.length === 0 ? (
-                  <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                    No active courses have a valid numeric course code. Course codes should contain one numeric course number, such as “CHM 101”.
-                  </div>
-                ) : (
-                  <>
-                    <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      {levels.map((value, index) => {
-                        const count = coursesForLevel.length > 0 && level === value
-                          ? coursesForLevel.length
-                          : activeCourses.filter((course) => getAcademicLevelFromCourseCode(course.course_code) === value).length;
-                        const selected = level === value;
-                        const accent = COURSE_ACCENTS[index % COURSE_ACCENTS.length];
-                        return (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => chooseLevel(value)}
-                            aria-pressed={selected}
-                            className={`group relative overflow-hidden rounded-2xl border p-5 text-left transition duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100' : 'border-slate-200 bg-gradient-to-br from-white to-slate-50 hover:border-indigo-300 hover:shadow-lg'}`}
-                          >
-                            <span aria-hidden="true" className={`absolute -right-7 -top-8 h-28 w-28 rounded-full bg-gradient-to-br ${accent} opacity-10 transition group-hover:scale-125`} />
-                            <span className="relative inline-flex items-center gap-2 rounded-full bg-white px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.16em] text-slate-500 shadow-sm">Academic level</span>
-                            <span className="relative mt-4 flex items-end justify-between gap-2">
-                              <span className="text-4xl font-black tracking-tight text-slate-950">{value}</span>
-                              <span className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${accent} text-white shadow-md`}>
-                                <ArrowRightIcon />
-                              </span>
-                            </span>
-                            <span className="relative mt-1 block text-sm font-semibold text-slate-600">{count} active {count === 1 ? 'course' : 'courses'}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {invalidCodeCount > 0 && (
-                      <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-                        {invalidCodeCount} active course(s) have invalid course codes and are excluded from level selection.
-                      </p>
-                    )}
-                  </>
-                )}
-              </section>
-            )}
-
-            {currentStep === 2 && level != null && (
-              <section className="rounded-[2rem] border border-white bg-white p-5 shadow-xl shadow-indigo-100/60 sm:p-8">
-                <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="student-content">
+          {activeCourses.length === 0 ? (
+            <section className="student-panel student-empty-state">
+              <h2 className="heading-5">No open courses right now</h2>
+              <p className="body-6">There are no active courses at the moment. Please check again later.</p>
+            </section>
+          ) : (
+            <>
+              {currentStep === 1 && (
+                <section className="student-panel" aria-label="Choose your level">
                   <StepHeading
-                    number={2}
-                    title="Build your course list"
-                    description={`Select every ${level}-level course you plan to work on. You can take them one at a time, starting with your pick in the next step.`}
+                    number={1}
+                    title="What level are you in?"
+                    description="Choose your year to see the courses available to you."
                   />
-                  <div aria-live="polite" className="rounded-2xl bg-indigo-50 px-4 py-2 text-sm font-extrabold text-indigo-800">
-                    {plannedCourseIds.length} selected
-                  </div>
-                </div>
-
-                {coursesForLevel.length === 0 ? (
-                  <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">No active courses are available at this level.</div>
-                ) : (
-                  <>
-                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 p-3">
-                      <p className="text-sm font-bold text-slate-700">Your {level}-level courses</p>
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" onClick={() => updatePlannedCourses(coursesForLevel.map((course) => course.id))} className="rounded-lg px-3 py-2 text-xs font-extrabold text-indigo-700 transition hover:bg-white hover:shadow-sm">Select all</button>
-                        <button type="button" onClick={() => updatePlannedCourses([])} disabled={plannedCourseIds.length === 0} className="rounded-lg px-3 py-2 text-xs font-extrabold text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40">Clear</button>
-                      </div>
+                  {levels.length === 0 ? (
+                    <div className="body-6 student-alert student-alert--warning">
+                      No active courses have a level in the course code. Ask an administrator to check the course list.
                     </div>
-
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {coursesForLevel.map((course, index) => {
-                        const selected = plannedCourseIds.includes(course.id);
-                        const assessmentCount = assessmentCountByCourse.get(course.id) ?? 0;
-                        const accent = COURSE_ACCENTS[index % COURSE_ACCENTS.length];
-                        const badge = course.course_code.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || 'CB';
-                        return (
-                          <button
-                            key={course.id}
-                            type="button"
-                            onClick={() => togglePlannedCourse(course.id)}
-                            aria-pressed={selected}
-                            aria-label={`${selected ? 'Remove' : 'Add'} ${course.course_code} ${course.title} ${selected ? 'from' : 'to'} your course list`}
-                            className={`group relative overflow-hidden rounded-2xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 ${selected ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-100 shadow-lg shadow-indigo-100/60' : 'border-slate-200 bg-white hover:border-indigo-300 hover:shadow-md'}`}
-                          >
-                            <span aria-hidden="true" className={`absolute -right-8 -top-10 h-28 w-28 rounded-full bg-gradient-to-br ${accent} opacity-[0.08] transition group-hover:scale-125`} />
-                            <span className="relative flex items-start gap-3">
-                              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${accent} text-xs font-black tracking-wide text-white shadow-md`}>{badge}</span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block font-extrabold text-slate-950">{course.course_code}</span>
-                                <span className="mt-1 block min-h-10 text-sm leading-5 text-slate-600">{course.title}</span>
-                              </span>
-                              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition ${selected ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-transparent group-hover:border-indigo-400'}`}>
-                                <CheckIcon className="h-3.5 w-3.5" />
-                              </span>
-                            </span>
-                            <span className="relative mt-4 flex flex-wrap gap-2 border-t border-slate-200/70 pt-3 text-[11px] font-semibold text-slate-500">
-                              <span className="rounded-full bg-white px-2.5 py-1">{questionCounts[course.id] ?? 0} questions</span>
-                              <span className="rounded-full bg-white px-2.5 py-1">{assessmentCount} {assessmentCount === 1 ? 'assessment' : 'assessments'}</span>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
-                      <button type="button" onClick={() => setCurrentStep(1)} className="rounded-xl px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-950">← Change level</button>
-                      <button type="button" onClick={() => setCurrentStep(3)} disabled={plannedCourseIds.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-indigo-200 transition hover:from-indigo-800 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-45">
-                        Choose a course to start <ArrowRightIcon />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </section>
-            )}
-
-            {currentStep === 3 && level != null && (
-              <section className="rounded-[2rem] border border-white bg-white p-5 shadow-xl shadow-indigo-100/60 sm:p-8">
-                <StepHeading
-                  number={3}
-                  title="Choose one course to start with"
-                  description="Your saved course list is ready. Pick one course now; you can manage the list or change your level separately at any time."
-                />
-
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setCurrentStep(2)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-extrabold text-indigo-800 transition hover:bg-indigo-100">
-                    Manage, add, or remove courses
-                  </button>
-                  <button type="button" onClick={() => { setCourseId(''); resetAttemptConfiguration(); setCurrentStep(1); }} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-700 transition hover:bg-slate-50">
-                    Change level
-                  </button>
-                </div>
-
-                {plannedCourses.length === 0 ? (
-                  <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Your course list is empty. Go back and select at least one course.</div>
-                ) : (
-                  <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {plannedCourses.map((course, index) => {
-                      const selected = course.id === courseId;
-                      const assessmentCount = assessmentCountByCourse.get(course.id) ?? 0;
-                      const accent = COURSE_ACCENTS[index % COURSE_ACCENTS.length];
-                      return (
-                        <div key={course.id}>
-                          <button
-                            type="button"
-                            onClick={() => chooseCourse(course.id)}
-                            aria-pressed={selected}
-                            className={`group relative flex min-h-40 w-full items-start gap-3 overflow-hidden rounded-2xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 ${selected ? 'border-violet-500 bg-violet-50 ring-2 ring-violet-100 shadow-lg shadow-violet-100/60' : 'border-slate-200 bg-white hover:border-violet-300 hover:shadow-md'}`}
-                          >
-                            <span aria-hidden="true" className={`absolute -right-10 -top-10 h-28 w-28 rounded-full bg-gradient-to-br ${accent} opacity-[0.08]`} />
-                            <span className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${accent} text-[10px] font-black tracking-wide text-white shadow-md`}>
-                              {course.course_code.replace(/[^a-z0-9]/gi, '').slice(0, 3).toUpperCase()}
-                            </span>
-                            <span className="relative min-w-0 flex-1">
-                              <span className="flex items-center gap-2">
-                                <span className="font-extrabold text-slate-950">{course.course_code}</span>
-                                {selected && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-violet-700">Selected</span>}
-                              </span>
-                              <span className="mt-1 block text-sm leading-5 text-slate-600">{course.title}</span>
-                              <span className="mt-3 block text-xs font-semibold text-slate-500">{assessmentCount} available {assessmentCount === 1 ? 'assessment' : 'assessments'}</span>
-                              <span className="mt-1 block text-[11px] text-slate-500">Attempts used: {course.attempts_used} / {course.max_attempts}</span>
-                            </span>
-                          </button>
-                          {course.latest_result_session_id && course.show_result_to_student && (
-                            <a href={`/result/${course.latest_result_session_id}`} className="mt-2 inline-block text-xs font-bold text-indigo-700 hover:underline">View latest result</a>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {selectedCourse && (
-                  <div className="mt-7 rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50/70 to-white p-4 sm:p-5">
-                    <div className="flex flex-wrap items-end justify-between gap-3">
-                      <div>
-                        <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-indigo-600">Now choose your assessment</p>
-                        <h3 className="mt-1 text-lg font-extrabold text-slate-950">{selectedCourse.course_code} <span className="font-semibold text-slate-500">· {selectedCourse.title}</span></h3>
-                      </div>
-                      <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm">{courseAssessments.length} available</span>
-                    </div>
-
-                    {courseAssessments.length === 0 ? (
-                      <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No published assessment options are currently available for this course.</div>
-                    ) : (
-                      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                        {courseAssessments.map((assessment, index) => {
-                          const selected = assessment.id === assessmentId;
-                          const accent = COURSE_ACCENTS[(index + 2) % COURSE_ACCENTS.length];
+                  ) : (
+                    <>
+                      <div className="student-level-grid">
+                        {levels.map((value) => {
+                          const count = activeCourses.filter(
+                            (course) => getAcademicLevelFromCourseCode(course.course_code) === value,
+                          ).length;
+                          const selected = level === value;
                           return (
                             <button
-                              key={assessment.id}
+                              key={value}
                               type="button"
-                              onClick={() => chooseAssessment(assessment.id)}
+                              onClick={() => chooseLevel(value)}
                               aria-pressed={selected}
-                              className={`rounded-2xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 ${selected ? 'border-indigo-600 bg-white ring-2 ring-indigo-100 shadow-md' : 'border-slate-200 bg-white/70 hover:border-indigo-300 hover:bg-white'}`}
+                              className={`student-level-card ${selected ? 'is-selected' : ''}`}
                             >
-                              <span className="flex items-center justify-between gap-3">
-                                <span className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${accent} text-[10px] font-black uppercase text-white`}>{assessment.assessment_type === 'exam' ? 'EX' : 'TE'}</span>
-                                <span className={`rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.12em] ${selected ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>{assessment.assessment_type}</span>
-                              </span>
-                              <span className="mt-3 block font-extrabold text-slate-950">{assessment.title}</span>
-                              <span className="mt-1 block text-xs text-slate-500">Question bank: {questionCounts[selectedCourse.id] ?? 0} available</span>
-                              {assessment.available_until && <span className="mt-2 block text-[11px] text-slate-500">Available until {new Date(assessment.available_until).toLocaleString()}</span>}
+                              <span className="caption-4">Academic level</span>
+                              <span className="heading-5">{value} level</span>
+                              <span className="body-6">{count} active {count === 1 ? 'course' : 'courses'}</span>
                             </button>
                           );
                         })}
                       </div>
-                    )}
+                      {invalidCodeCount > 0 && (
+                        <p className="body-6 student-alert student-alert--warning student-invalid-note">
+                          {invalidCodeCount} active {invalidCodeCount === 1 ? 'course does' : 'courses do'} not have a level in the course code, so {invalidCodeCount === 1 ? 'it does' : 'they do'} not appear here.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </section>
+              )}
+
+              {currentStep === 2 && level != null && (
+                <section className="student-panel" aria-label="Choose your courses">
+                  <StepHeading
+                    number={2}
+                    title="Which courses are you taking?"
+                    description={`Select the ${level} level courses you want in your plan. You can work through them one at a time.`}
+                  />
+
+                  {coursesForLevel.length === 0 ? (
+                    <div className="body-6 student-alert">No active courses are available at this level.</div>
+                  ) : (
+                    <>
+                      <div className="student-toolbar">
+                        <p className="body-5">Courses for {level} level</p>
+                        <div className="student-toolbar-actions">
+                          <button
+                            type="button"
+                            onClick={() => updatePlannedCourses(coursesForLevel.map((course) => course.id))}
+                            className="button-sm student-button student-button--quiet"
+                          >
+                            Select all
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updatePlannedCourses([])}
+                            disabled={plannedCourseIds.length === 0}
+                            className="button-sm student-button student-button--quiet"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="student-course-grid">
+                        {coursesForLevel.map((course) => {
+                          const selected = plannedCourseIds.includes(course.id);
+                          const assessmentCount = assessmentCountByCourse.get(course.id) ?? 0;
+                          return (
+                            <button
+                              key={course.id}
+                              type="button"
+                              onClick={() => togglePlannedCourse(course.id)}
+                              aria-pressed={selected}
+                              aria-label={`${selected ? 'Remove' : 'Add'} ${course.course_code} ${course.title} ${selected ? 'from' : 'to'} your course list`}
+                              className={`student-course-option ${selected ? 'is-selected' : ''}`}
+                            >
+                              <span className="student-course-top">
+                                <span className="student-course-title-block">
+                                  <span className="body-4">{course.course_code}</span>
+                                  <span className="body-6">{course.title}</span>
+                                </span>
+                                <span className="student-course-check" aria-hidden="true" />
+                              </span>
+                              <span className="student-course-meta caption-5">
+                                <span>{questionCounts[course.id] ?? 0} questions</span>
+                                <span>{assessmentCount} {assessmentCount === 1 ? 'assessment' : 'assessments'}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="student-panel-actions">
+                        <button type="button" onClick={() => setCurrentStep(1)} className="button-sm student-button student-button--quiet">
+                          Change level
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentStep(3)}
+                          disabled={plannedCourseIds.length === 0}
+                          className="button-md student-button student-button--primary"
+                        >
+                          Choose a course
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </section>
+              )}
+
+              {currentStep === 3 && level != null && (
+                <section className="student-panel" aria-label="Pick a course">
+                  <StepHeading
+                    number={3}
+                    title="Which course would you like to start with?"
+                    description={`Your ${level} level course list is saved. Choose one course, then select an assessment.`}
+                  />
+
+                  <div className="student-step-three-actions">
+                    <button type="button" onClick={() => setCurrentStep(2)} className="button-sm student-button student-button--secondary">
+                      Edit course list
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setCourseId(''); resetAttemptConfiguration(); setCurrentStep(1); }}
+                      className="button-sm student-button student-button--secondary"
+                    >
+                      Change level
+                    </button>
                   </div>
-                )}
 
-                {selectedCourse?.in_progress_session_id && (
-                  <p className="mt-4 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
-                    You already have an attempt in progress for this course. <a href={`/test/${selectedCourse.in_progress_session_id}`} className="font-extrabold underline">Resume it here.</a>
-                  </p>
-                )}
-                {selectedCourse && selectedCourse.attempts_used >= selectedCourse.max_attempts && (
-                  <p className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">You have used the allowed attempts for this course. You can still view the assessment setup, but you cannot start another attempt.</p>
-                )}
-
-                <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
-                  <button type="button" onClick={() => setCurrentStep(2)} className="rounded-xl px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-950">← Edit course list</button>
-                  <button type="button" onClick={() => setCurrentStep(4)} disabled={!selectedCourse || !selectedAssessment} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-indigo-200 transition hover:from-indigo-800 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-45">
-                    Continue to mode <ArrowRightIcon />
-                  </button>
-                </div>
-              </section>
-            )}
-
-            {currentStep === 4 && selectedAssessment && selectedCourse && level != null && (
-              <section className="rounded-[2rem] border border-white bg-white p-5 shadow-xl shadow-indigo-100/60 sm:p-8">
-                <StepHeading
-                  number={4}
-                  title="How do you want to take it?"
-                  description="Exam and Test use the administrator-set time and question count. In Custom Time, you can choose both within the allowed limits."
-                />
-
-                <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r from-slate-950 to-indigo-950 p-4 text-white">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-xs font-black">{selectedCourse.course_code.replace(/[^a-z0-9]/gi, '').slice(0, 3).toUpperCase()}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[9px] font-extrabold uppercase tracking-[0.16em] text-indigo-200">Your assessment</span>
-                    <span className="mt-0.5 block truncate text-sm font-extrabold sm:text-base">{selectedCourse.title} · {selectedAssessment.title}</span>
-                  </span>
-                  <button type="button" onClick={() => setCurrentStep(3)} className="rounded-lg bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20">Change</button>
-                </div>
-
-                {availableModes.length === 0 ? (
-                  <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No valid run modes are configured for this assessment. Contact an administrator.</div>
-                ) : (
-                  <fieldset className="mt-7">
-                    <legend className="text-sm font-extrabold text-slate-900">Choose your run mode</legend>
-                    <p className="mt-1 text-xs text-slate-500">Exam/Test time and question counts are preset by your administrator. Custom Time is adjustable within the limits shown.</p>
-                    <div className="mt-4 grid gap-3 md:grid-cols-3">
-                      {availableModes.map((option) => {
-                        const selected = mode === option.id;
-                        const accent = option.id === 'exam'
-                          ? 'from-rose-500 to-orange-400'
-                          : option.id === 'test'
-                            ? 'from-sky-500 to-indigo-500'
-                            : 'from-violet-500 to-fuchsia-500';
-                        const badge = option.id === 'exam' ? 'EX' : option.id === 'test' ? 'TE' : 'CT';
+                  {plannedCourses.length === 0 ? (
+                    <div className="body-6 student-alert student-alert--warning">Your course list is empty. Go back and add at least one course.</div>
+                  ) : (
+                    <div className="student-course-grid">
+                      {plannedCourses.map((course) => {
+                        const selected = course.id === courseId;
+                        const assessmentCount = assessmentCountByCourse.get(course.id) ?? 0;
                         return (
-                          <label key={option.id} className={`group flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition hover:-translate-y-0.5 focus-within:ring-4 focus-within:ring-indigo-100 ${selected ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100' : 'border-slate-200 bg-white hover:border-indigo-300'}`}>
-                            <input type="radio" name="run-mode" value={option.id} checked={selected} onChange={() => setMode(option.id)} className="mt-1 h-4 w-4 accent-indigo-700" />
-                            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${accent} text-[10px] font-black text-white shadow-md`}>{badge}</span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block font-extrabold text-slate-950">{option.label}</span>
-                              <span className="mt-1 block text-xs leading-5 text-slate-500">{option.description}</span>
-                              <span className="mt-3 inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-extrabold text-slate-700 shadow-sm">{option.id === 'custom' ? `${customBounds?.minMinutes}–${customBounds?.maxMinutes} min · choose questions` : `${option.duration} min · ${option.questionCount} questions · admin-set`}</span>
-                            </span>
-                          </label>
+                          <div key={course.id}>
+                            <button
+                              type="button"
+                              onClick={() => chooseCourse(course.id)}
+                              aria-pressed={selected}
+                              className={`student-course-option ${selected ? 'is-selected' : ''}`}
+                            >
+                              <span className="student-course-top">
+                                <span className="student-course-title-block">
+                                  <span className="body-4">{course.course_code}</span>
+                                  <span className="body-6">{course.title}</span>
+                                </span>
+                                {selected && <span className="caption-4 student-selection-label">Selected</span>}
+                              </span>
+                              <span className="student-course-meta caption-5">
+                                <span>{assessmentCount} available {assessmentCount === 1 ? 'assessment' : 'assessments'}</span>
+                                <span>Attempts used: {course.attempts_used} of {course.max_attempts}</span>
+                              </span>
+                            </button>
+                            {course.latest_result_session_id && course.show_result_to_student && (
+                              <a href={`/result/${course.latest_result_session_id}`} className="caption-4 student-result-link">
+                                View your latest result
+                              </a>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
-                  </fieldset>
-                )}
+                  )}
 
-                {mode === 'custom' && customBounds && (
-                  <div className="mt-5 max-w-sm rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
-                    <label htmlFor="custom-duration" className="mb-2 block text-sm font-extrabold text-slate-800">Your custom time <span className="font-semibold text-slate-500">(minutes)</span></label>
-                    <input id="custom-duration" type="number" min={customBounds.minMinutes} max={customBounds.maxMinutes} step={1} value={customDuration} onChange={(event) => setCustomDuration(event.target.value)} className="w-full rounded-xl border border-violet-200 bg-white px-3 py-3 text-slate-950 outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-100" />
-                    <p className="mt-2 text-xs leading-5 text-slate-500">Choose from {customBounds.minMinutes} to {customBounds.maxMinutes} minutes. The maximum is always 5 minutes below the admin limit.</p>
-                  </div>
-                )}
-
-                <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.85fr)]">
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5">
-                    {mode === 'custom' ? (
-                      <>
-                        <label htmlFor="question-count" className="block text-sm font-extrabold text-slate-900">Choose your question count</label>
-                        <p className="mt-1 text-xs text-slate-500">Custom Time lets you set the count within the admin minimum, maximum, course cap, and available pool.</p>
-                        {questionBounds ? (
-                          <>
-                            <div className="mt-4 flex items-center gap-3">
-                              <input id="question-count" type="number" min={questionBounds.minExclusive + 1} max={questionBounds.maxInclusive} step={1} value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} className="w-full max-w-[180px] rounded-xl border border-slate-300 bg-white px-4 py-3 text-lg font-extrabold text-slate-950 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100" />
-                              <span className="text-sm font-semibold text-slate-500">questions</span>
-                            </div>
-                            <p className="mt-2 text-xs text-slate-500">Minimum: more than {questionBounds.minExclusive} · Maximum: {questionBounds.maxInclusive}</p>
-                          </>
-                        ) : (
-                          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">There are not enough questions to exceed the administrator minimum ({selectedAssessment.minimum_questions}). Ask an administrator to update the settings or question bank.</p>
-                        )}
-                      </>
-                    ) : mode === 'exam' || mode === 'test' ? (
-                      <>
-                        <p className="text-sm font-extrabold text-slate-900">Administrator-set question count</p>
-                        <div className="mt-4 flex items-end gap-3">
-                          <span className="text-4xl font-black tracking-tight text-indigo-800">{Number.isInteger(effectiveQuestionCount) ? effectiveQuestionCount : '—'}</span>
-                          <span className="pb-1 text-sm font-semibold text-slate-500">questions · locked for {selectedMode?.label}</span>
+                  {selectedCourse && (
+                    <section className="student-assessment-panel" aria-label={`Assessments for ${selectedCourse.course_code}`}>
+                      <div className="student-assessment-heading">
+                        <div className="student-assessment-heading-copy">
+                          <p className="caption-4">For {selectedCourse.course_code}</p>
+                          <h3 className="heading-6">Choose an assessment</h3>
+                          <p className="body-6">{selectedCourse.title}</p>
                         </div>
-                        <p className="mt-2 text-xs text-slate-500">To choose a different question count, select Custom Time.</p>
-                        {!validQuestionCount && <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">The preset question count does not fit the current admin limits or question pool. Contact an administrator.</p>}
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-sm font-extrabold text-slate-900">Question count</p>
-                        <p className="mt-2 text-sm text-slate-500">Choose a mode above to see its admin-fixed count or set a Custom Time count.</p>
-                        {!questionBounds && <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">There are not enough questions to exceed the administrator minimum ({selectedAssessment.minimum_questions}).</p>}
-                      </>
-                    )}
-                  </div>
+                        <span className="caption-4">{courseAssessments.length} available</span>
+                      </div>
 
-                  <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-950 to-slate-950 p-5 text-white shadow-lg shadow-indigo-200/50">
-                    <div className="flex items-center gap-2 text-cyan-200"><SparklesIcon /><p className="text-[10px] font-extrabold uppercase tracking-[0.18em]">Your start card</p></div>
-                    <div className="mt-4 grid grid-cols-2 gap-3">
-                      <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Level</p><p className="mt-1 font-extrabold">{level}</p></div>
-                      <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Course</p><p className="mt-1 truncate font-extrabold">{selectedCourse.course_code}</p></div>
-                      <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Mode</p><p className="mt-1 truncate font-extrabold">{selectedMode?.label ?? (mode === 'custom' ? 'Custom Time' : 'Choose mode')}</p></div>
-                      <div className="rounded-xl bg-white/10 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-indigo-200">Questions</p><p className="mt-1 font-extrabold">{Number.isInteger(effectiveQuestionCount) ? effectiveQuestionCount : '—'}</p></div>
+                      {courseAssessments.length === 0 ? (
+                        <div className="body-6 student-alert student-alert--warning">
+                          No assessments are available for this course right now.
+                        </div>
+                      ) : (
+                        <div className="student-assessment-grid">
+                          {courseAssessments.map((assessment) => {
+                            const selected = assessment.id === assessmentId;
+                            return (
+                              <button
+                                key={assessment.id}
+                                type="button"
+                                onClick={() => chooseAssessment(assessment.id)}
+                                aria-pressed={selected}
+                                className={`student-assessment-option ${selected ? 'is-selected' : ''}`}
+                              >
+                                <span className="student-assessment-top">
+                                  <span className="body-4 student-type-label">
+                                    {assessment.assessment_type === 'exam' ? 'Exam' : 'Practice test'}
+                                  </span>
+                                  {selected && <span className="caption-4 student-selection-label">Selected</span>}
+                                </span>
+                                <span className="title-3 student-assessment-title">{assessment.title}</span>
+                                <span className="student-assessment-meta caption-5">
+                                  <span>{questionCounts[selectedCourse.id] ?? 0} questions in the bank</span>
+                                  {assessment.available_until && (
+                                    <span>Available until {new Date(assessment.available_until).toLocaleString()}</span>
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {selectedCourse?.in_progress_session_id && (
+                    <p className="body-6 student-alert student-alert--info">
+                      You already have an attempt in progress for this course.{' '}
+                      <a href={`/test/${selectedCourse.in_progress_session_id}`} className="student-inline-link">Resume it here.</a>
+                    </p>
+                  )}
+                  {selectedCourse && selectedCourse.attempts_used >= selectedCourse.max_attempts && (
+                    <p className="body-6 student-alert student-alert--warning">
+                      You have used the allowed attempts for this course. You can review the setup, but cannot start another attempt.
+                    </p>
+                  )}
+
+                  <div className="student-panel-actions">
+                    <button type="button" onClick={() => setCurrentStep(2)} className="button-sm student-button student-button--quiet">
+                      Back to your course list
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentStep(4)}
+                      disabled={!selectedCourse || !selectedAssessment}
+                      className="button-md student-button student-button--primary"
+                    >
+                      Continue
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {currentStep === 4 && selectedAssessment && selectedCourse && level != null && (
+                <section className="student-panel" aria-label="Set up your assessment">
+                  <StepHeading
+                    number={4}
+                    title="Set up your assessment"
+                    description="Choose how you would like to take it. You can review your choices before you begin."
+                  />
+
+                  <div className="student-selection-summary">
+                    <div className="student-selection-summary-copy">
+                      <p className="caption-4">Your assessment</p>
+                      <p className="title-3">{selectedCourse.course_code} · {selectedAssessment.title}</p>
+                      <p className="body-6">{selectedCourse.title}</p>
                     </div>
-                    <p className="mt-4 text-xs leading-5 text-indigo-100">Your timer begins only after the server validates and creates your attempt.</p>
+                    <button type="button" onClick={() => setCurrentStep(3)} className="button-sm student-button student-button--quiet">
+                      Change
+                    </button>
                   </div>
-                </div>
 
-                {startError && <div role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">{startError}</div>}
-                {hasActiveAttempt && <p className="mt-5 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">Resume your active attempt above before starting another one.</p>}
-                {!attemptsRemain && <p className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">You have used the allowed attempts for this course.</p>}
+                  {availableModes.length === 0 ? (
+                    <div className="body-6 student-alert student-alert--warning">
+                      No valid ways to take this assessment are set up. Ask an administrator for help.
+                    </div>
+                  ) : (
+                    <fieldset className="student-mode-fieldset">
+                      <legend className="body-4">Choose a format</legend>
+                      <p className="body-6 student-mode-intro">
+                        Exam and practice settings are chosen by your administrator. Custom time lets you choose within the limits shown.
+                      </p>
+                      <div className="student-mode-grid">
+                        {availableModes.map((option) => {
+                          const selected = mode === option.id;
+                          return (
+                            <label key={option.id} className={`student-mode-option ${selected ? 'is-selected' : ''}`}>
+                              <input
+                                type="radio"
+                                name="run-mode"
+                                value={option.id}
+                                checked={selected}
+                                onChange={() => setMode(option.id)}
+                              />
+                              <span className="student-mode-copy">
+                                <span className="title-3">{option.label}</span>
+                                <span className="body-6">{option.description}</span>
+                                <span className="caption-4">
+                                  {option.id === 'custom'
+                                    ? `${customBounds?.minMinutes} to ${customBounds?.maxMinutes} minutes. Choose your questions.`
+                                    : `${option.duration} minutes · ${option.questionCount} questions`}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  )}
 
-                <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
-                  <button type="button" onClick={() => setCurrentStep(3)} className="rounded-xl px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-950">← Back to course</button>
-                  <button
-                    type="button"
-                    onClick={() => void startAssessment()}
-                    disabled={starting || !selectedMode || !validQuestionCount || !validDuration || hasActiveAttempt || !attemptsRemain || !questionBounds}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-700 via-violet-600 to-fuchsia-600 px-6 py-3.5 text-sm font-extrabold text-white shadow-xl shadow-indigo-200 transition hover:-translate-y-0.5 hover:from-indigo-800 hover:via-violet-700 hover:to-fuchsia-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
-                  >
-                    {starting ? 'Starting assessment…' : 'Start my assessment'} <ArrowRightIcon />
-                  </button>
-                </div>
-              </section>
-            )}
-          </>
-        )}
+                  <div className="student-assessment-config-grid">
+                    <div className="student-form-block">
+                      {mode === 'custom' && customBounds && (
+                        <div>
+                          <label htmlFor="custom-duration" className="body-4 student-form-label">
+                            Your time in minutes
+                          </label>
+                          <input
+                            id="custom-duration"
+                            type="number"
+                            min={customBounds.minMinutes}
+                            max={customBounds.maxMinutes}
+                            step={1}
+                            value={customDuration}
+                            onChange={(event) => setCustomDuration(event.target.value)}
+                            className="student-input"
+                          />
+                          <p className="caption-5 student-field-help">
+                            Choose between {customBounds.minMinutes} and {customBounds.maxMinutes} minutes.
+                          </p>
+                        </div>
+                      )}
 
-        <footer className="pb-3 text-center text-xs font-medium text-slate-400">Take a breath, trust your preparation, and do your best.</footer>
+                      {mode === 'custom' ? (
+                        <>
+                          <label htmlFor="question-count" className="body-4 student-form-label student-question-label">
+                            Number of questions
+                          </label>
+                          <p className="body-6 student-field-help">
+                            Choose within the administrator limit and available question bank.
+                          </p>
+                          {questionBounds ? (
+                            <div className="student-question-count">
+                              <input
+                                id="question-count"
+                                type="number"
+                                min={questionBounds.minExclusive + 1}
+                                max={questionBounds.maxInclusive}
+                                step={1}
+                                value={questionCount}
+                                onChange={(event) => setQuestionCount(event.target.value)}
+                                className="student-input"
+                              />
+                              <span className="body-6">questions</span>
+                            </div>
+                          ) : (
+                            <p role="alert" className="body-6 student-alert student-alert--warning">
+                              There are not enough questions to meet the minimum of {selectedAssessment.minimum_questions}. Ask an administrator to check the settings or question bank.
+                            </p>
+                          )}
+                          {questionBounds && (
+                            <p className="caption-5 student-field-help">
+                              Choose more than {questionBounds.minExclusive} and no more than {questionBounds.maxInclusive}.
+                            </p>
+                          )}
+                        </>
+                      ) : mode === 'exam' || mode === 'test' ? (
+                        <>
+                          <p className="body-4">Question count</p>
+                          <div className="student-fixed-count">
+                            <span className="heading-4">{Number.isInteger(effectiveQuestionCount) ? effectiveQuestionCount : '—'}</span>
+                            <span className="body-6">questions</span>
+                          </div>
+                          <p className="body-6 student-field-help">This count is set for this assessment.</p>
+                          {!validQuestionCount && (
+                            <p role="alert" className="body-6 student-alert student-alert--warning">
+                              The set question count does not fit the current limits or question bank. Ask an administrator for help.
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <p className="body-4">Question count</p>
+                          <p className="body-6 student-field-help">Choose a format above to see the question count.</p>
+                          {!questionBounds && (
+                            <p className="body-6 student-alert student-alert--warning">
+                              There are not enough questions to meet the minimum of {selectedAssessment.minimum_questions}.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    <aside className="student-form-block" aria-label="Assessment summary">
+                      <p className="title-3">Session details</p>
+                      <div className="student-session-grid">
+                        <div className="student-session-cell">
+                          <span className="caption-4">Level</span>
+                          <span className="title-3">{level}</span>
+                        </div>
+                        <div className="student-session-cell">
+                          <span className="caption-4">Course</span>
+                          <span className="title-3">{selectedCourse.course_code}</span>
+                        </div>
+                        <div className="student-session-cell">
+                          <span className="caption-4">Format</span>
+                          <span className="title-3">{selectedMode?.label ?? (mode === 'custom' ? 'Custom time' : 'Choose a format')}</span>
+                        </div>
+                        <div className="student-session-cell">
+                          <span className="caption-4">Questions</span>
+                          <span className="title-3">{Number.isInteger(effectiveQuestionCount) ? effectiveQuestionCount : 'Not set'}</span>
+                        </div>
+                      </div>
+                      <p className="body-6 student-session-note">Your timer starts when the assessment opens.</p>
+                    </aside>
+                  </div>
+
+                  {startError && (
+                    <div role="alert" className="body-6 student-alert student-alert--error">{startError}</div>
+                  )}
+                  {hasActiveAttempt && (
+                    <p className="body-6 student-alert student-alert--info">Resume your current attempt before starting another one.</p>
+                  )}
+                  {!attemptsRemain && (
+                    <p className="body-6 student-alert student-alert--warning">You have used the allowed attempts for this course.</p>
+                  )}
+
+                  <div className="student-panel-actions">
+                    <button type="button" onClick={() => setCurrentStep(3)} className="button-sm student-button student-button--quiet">
+                      Back to course
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void startAssessment()}
+                      disabled={starting || !selectedMode || !validQuestionCount || !validDuration || hasActiveAttempt || !attemptsRemain || !questionBounds}
+                      className="button-md student-button student-button--primary"
+                    >
+                      {starting ? 'Starting assessment…' : 'Start my assessment'}
+                    </button>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+
+        <footer className="caption-5 student-footer">You can review your choices before an assessment starts.</footer>
       </div>
     </main>
   );

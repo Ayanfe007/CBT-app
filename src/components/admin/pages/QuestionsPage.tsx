@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import Modal from '@/components/Modal';
 import { Toast } from '@/components/Toast';
+import { getQuestionDocumentKind, MAX_QUESTION_DOCUMENT_BYTES } from '@/lib/question-document.shared';
 
 interface Course { id: string; course_code: string; title: string; }
 interface Question {
@@ -152,6 +153,21 @@ export default function QuestionsPage() {
     event.currentTarget.value = '';
     if (!file) return;
 
+    if (!getQuestionDocumentKind(file.name)) {
+      const message = 'Choose a Word (.docx) or PDF file.';
+      setError(message);
+      setParseDone(false);
+      showToast('error', message);
+      return;
+    }
+    if (file.size > MAX_QUESTION_DOCUMENT_BYTES) {
+      const message = 'Documents must be 4.5 MB or smaller.';
+      setError(message);
+      setParseDone(false);
+      showToast('error', message);
+      return;
+    }
+
     setSubmitting(true);
     setError('');
     setParseDone(false);
@@ -168,10 +184,10 @@ export default function QuestionsPage() {
       try {
         payload = responseText ? JSON.parse(responseText) : {};
       } catch {
+        // Response bodies can include request-specific information; keep them out of logs.
         console.error('[question-document-upload] server returned a non-JSON response:', {
           status: res.status,
           contentType: res.headers.get('content-type'),
-          responsePreview: responseText.slice(0, 500),
         });
       }
       if (!res.ok) {
@@ -427,7 +443,7 @@ export default function QuestionsPage() {
         <h2 className="text-lg font-bold text-slate-900 mb-4">Upload Questions</h2>
         {error && <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
         <p className="text-sm text-slate-600 mb-4">
-          Upload one Word document (.docx) or text-based PDF, or paste the question text below. Scanned/image-only PDFs are not supported.
+          Upload one Word document (.docx) or a text-based PDF, or paste question text below. Scanned PDFs need OCR before they can be used.
           Questions should use this format:<br />
           <span className="font-mono text-xs">
             1. What is 15 - 7? a. 5 b. 6 c. 7 d. 8 [Ans: D]
@@ -437,7 +453,7 @@ export default function QuestionsPage() {
           </span>
         </p>
         <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
-          <label htmlFor="question-document" className="mb-1 block text-xs font-semibold text-slate-700">Choose a question document (.docx or .pdf)</label>
+          <label htmlFor="question-document" className="mb-1 block text-xs font-semibold text-slate-700">Choose a Word document (.docx) or PDF</label>
           <input
             id="question-document"
             type="file"
@@ -446,7 +462,7 @@ export default function QuestionsPage() {
             onChange={(event) => void handleDocumentUpload(event)}
             className="block w-full text-sm text-slate-700 file:mr-3 file:rounded file:border-0 file:bg-white file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-700"
           />
-          <p className="mt-1 text-xs text-slate-500">Maximum file size: 4 MB. The document is extracted for preview; it is not saved as an attachment.</p>
+          <p className="mt-1 text-xs text-slate-500">Maximum file size: 4.5 MB. The document is extracted for preview and is not saved as an attachment.</p>
         </div>
         <textarea
           required

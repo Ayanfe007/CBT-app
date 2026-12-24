@@ -1,6 +1,14 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import { Manrope } from 'next/font/google';
 import SWRegistration from '@/components/sw-registration';
+
+const manrope = Manrope({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-manrope',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Gracious CBT App — Smart Exams. Better Future.',
@@ -14,7 +22,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="antialiased">
+      <body className={`${manrope.variable} antialiased`}>
         <SWRegistration />
         {children}
       </body>
