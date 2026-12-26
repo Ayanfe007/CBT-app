@@ -3,7 +3,7 @@ import { sendOtpEmail } from '@/lib/email/mailer';
 import { issueOtpChallenge } from '@/lib/auth/otp-db';
 import { clearSignupVerificationCookie } from '@/lib/auth/signup-verification';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { signupRequestSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
@@ -56,8 +56,8 @@ export async function POST(req: Request) {
     if (!emailLimit.allowed) return rateLimitResponse(emailLimit.resetAt);
 
     const [usernameLookup, emailLookup] = await Promise.all([
-      supabaseAdmin.from('profiles').select('id').eq('username', username).maybeSingle(),
-      supabaseAdmin.from('profiles').select('id').eq('email', email).maybeSingle(),
+      getSupabaseAdmin().from('profiles').select('id').eq('username', username).maybeSingle(),
+      getSupabaseAdmin().from('profiles').select('id').eq('email', email).maybeSingle(),
     ]);
     if (usernameLookup.error || emailLookup.error) {
       return NextResponse.json({ error: 'Signup is temporarily unavailable.' }, { status: 503 });

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyStudentSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { createSession } from '@/lib/db/sessions';
 import { shuffle } from '@/lib/shuffle';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     const selection = parsed.data;
     const studentId = student.studentId;
 
-    const { data: course, error: courseError } = await supabaseAdmin
+    const { data: course, error: courseError } = await getSupabaseAdmin()
       .from('courses')
       .select('*')
       .eq('id', selection.courseId)
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
       return unavailable('The selected course does not match the selected academic level.', 400);
     }
 
-    const { data: assignment, error: assignmentError } = await supabaseAdmin
+    const { data: assignment, error: assignmentError } = await getSupabaseAdmin()
       .from('course_assignments')
       .select('attempts_override')
       .eq('student_id', studentId)
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
       return unavailable('Your course attempt limit could not be checked.', 503);
     }
 
-    const { data: assessment, error: assessmentError } = await supabaseAdmin
+    const { data: assessment, error: assessmentError } = await getSupabaseAdmin()
       .from('assessment_options')
       .select('*')
       .eq('id', selection.assessmentId)
@@ -133,7 +133,7 @@ export async function POST(req: Request) {
       // Best-effort cleanup; the authoritative attempt checks below still run.
     }
 
-    const { data: sessions, error: sessionsError } = await supabaseAdmin
+    const { data: sessions, error: sessionsError } = await getSupabaseAdmin()
       .from('test_sessions')
       .select('id, submitted_at, submit_type')
       .eq('student_id', studentId)
@@ -173,7 +173,7 @@ export async function POST(req: Request) {
     }> = [];
     const questionPageSize = 500;
     for (let offset = 0; ; offset += questionPageSize) {
-      const { data: questionPage, error: questionsError } = await supabaseAdmin
+      const { data: questionPage, error: questionsError } = await getSupabaseAdmin()
         .from('questions')
         .select('id, question_type, question_text, option_a, option_b, option_c, option_d')
         .eq('course_id', selection.courseId)

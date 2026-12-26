@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyStudentSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { gradeSession } from '@/lib/db/grading';
 import { saveAnswers, markSubmitted } from '@/lib/db/sessions';
 import { normalizeQuestionType, type QuestionType } from '@/lib/question-answers';
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { data: session, error: fetchErr } = await supabaseAdmin
+    const { data: session, error: fetchErr } = await getSupabaseAdmin()
       .from('test_sessions')
       .select('id, student_id, submitted_at, submit_type, ends_at, course_id, last_client_seq')
       .eq('id', parsed.data.sessionId)
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
 
     // Idempotent: if already submitted, return the existing result.
     if (session.submitted_at) {
-      const { data: result } = await supabaseAdmin
+      const { data: result } = await getSupabaseAdmin()
         .from('test_results')
         .select('*')
         .eq('session_id', parsed.data.sessionId)
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
 
     // Load the course question types so a German answer such as "A" or "CPU"
     // is persisted as text, without relying on a string looking like an MCQ letter.
-    const { data: questionRows, error: questionsError } = await supabaseAdmin
+    const { data: questionRows, error: questionsError } = await getSupabaseAdmin()
       .from('questions')
       .select('id, question_type')
       .eq('course_id', session.course_id);
@@ -157,7 +157,7 @@ export async function POST(req: Request) {
     }
 
     // Upsert result row (idempotent on session_id). Do this BEFORE marking session submitted.
-    const { error: resultErr } = await supabaseAdmin
+    const { error: resultErr } = await getSupabaseAdmin()
       .from('test_results')
       .upsert(
         {

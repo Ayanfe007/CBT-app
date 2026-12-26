@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
 
 export const runtime = 'nodejs';
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const from = searchParams.get('from');
   const to = searchParams.get('to');
 
-  let query = supabaseAdmin
+  let query = getSupabaseAdmin()
     .from('test_results')
     .select(
       `*, students(full_name, login_id), courses(course_code, title), test_sessions(submit_type, tab_switch_count, paused_seconds, disconnect_count)`

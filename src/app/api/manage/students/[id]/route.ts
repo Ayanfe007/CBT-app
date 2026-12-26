@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
 const profileIdSchema = z.string().uuid();
 const updateSchema = z.object({
@@ -37,7 +37,7 @@ export async function PUT(
     return NextResponse.json({ error: 'Invalid student profile update.' }, { status: 400 });
   }
 
-  const { data, error } = await supabaseAdmin.rpc('admin_update_student_profile', {
+  const { data, error } = await getSupabaseAdmin().rpc('admin_update_student_profile', {
     p_profile_id: profileId,
     p_full_name: parsed.data.full_name,
     p_is_active: parsed.data.is_active,
@@ -80,7 +80,7 @@ export async function DELETE(
   }
   const profileId = id.data.toLowerCase();
 
-  const { data, error } = await supabaseAdmin.rpc('admin_delete_student_profile', {
+  const { data, error } = await getSupabaseAdmin().rpc('admin_delete_student_profile', {
     p_profile_id: profileId,
   });
   if (error) {

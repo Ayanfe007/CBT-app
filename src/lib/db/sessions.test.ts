@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: { from: vi.fn(), rpc: vi.fn() },
-}));
-import { supabaseAdmin } from '@/lib/supabase/admin';
+vi.mock('@/lib/supabase/admin', () => {
+  const mockAdmin = { from: vi.fn(), rpc: vi.fn() };
+  return { getSupabaseAdmin: () => mockAdmin };
+});
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { createSession, extendTime, markSubmitted } from './sessions';
 
-const mockFrom = supabaseAdmin.from as unknown as ReturnType<typeof vi.fn>;
-const mockRpc = supabaseAdmin.rpc as unknown as ReturnType<typeof vi.fn>;
+const mockFrom = getSupabaseAdmin().from as unknown as ReturnType<typeof vi.fn>;
+const mockRpc = getSupabaseAdmin().rpc as unknown as ReturnType<typeof vi.fn>;
 
 describe('createSession', () => {
   beforeEach(() => {

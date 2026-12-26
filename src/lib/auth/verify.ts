@@ -1,7 +1,7 @@
 import { jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { PROFILE_SESSION_COOKIE } from './cookie';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
 let secretCache: Uint8Array | null = null;
 
@@ -47,7 +47,7 @@ export async function getVerifiedProfileSession(
       return null;
     }
 
-    const { data: profile, error } = await supabaseAdmin
+    const { data: profile, error } = await getSupabaseAdmin()
       .from('profiles')
       .select('id, role, is_active, session_version')
       .eq('id', profileId)

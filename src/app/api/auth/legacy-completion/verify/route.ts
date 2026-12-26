@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { createProfileSession } from '@/lib/auth/sessions';
 import { consumeOtpChallenge } from '@/lib/auth/otp-db';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { otpPasswordResetSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
     }
 
     const passwordHash = await hash(password, 12);
-    const { data, error } = await supabaseAdmin.rpc('complete_legacy_student_profile', {
+    const { data, error } = await getSupabaseAdmin().rpc('complete_legacy_student_profile', {
       p_profile_id: challenge.profileId,
       p_email: email,
       p_password_hash: passwordHash,

@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
 export interface DatabaseRateLimitResult {
   allowed: boolean;
@@ -27,7 +27,7 @@ export async function consumeDatabaseRateLimit(input: {
   windowSeconds: number;
 }): Promise<DatabaseRateLimitResult> {
   const keyHash = hashIdentity(input.identity);
-  const { data, error } = await supabaseAdmin.rpc('consume_rate_limit', {
+  const { data, error } = await getSupabaseAdmin().rpc('consume_rate_limit', {
     p_key_hash: keyHash,
     p_max_requests: input.maxRequests,
     p_window_seconds: input.windowSeconds,

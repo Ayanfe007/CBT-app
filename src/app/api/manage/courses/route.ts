@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { getAcademicLevelFromCourseCode } from '@/lib/assessment-rules';
 
 const courseSchema = z.object({
@@ -23,7 +23,7 @@ export async function GET() {
   if (!(await verifyAdminSession())) {
     return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
   }
-  const { data } = await supabaseAdmin
+  const { data } = await getSupabaseAdmin()
     .from('courses')
     .select('*')
     .order('course_code');
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Course code must contain one three- or four-digit course number, for example CHM 101.' }, { status: 400 });
   }
 
-  const { data: course, error } = await supabaseAdmin
+  const { data: course, error } = await getSupabaseAdmin()
     .from('courses')
     .insert(parsed.data)
     .select()
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
 
   const duration = Number(course.duration_minutes) || 30;
   const courseQuestionCap = Number(course.questions_per_test);
-  const { error: assessmentError } = await supabaseAdmin
+  const { error: assessmentError } = await getSupabaseAdmin()
     .from('assessment_options')
     .insert({
       course_id: course.id,
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
       is_legacy_default: true,
     });
   if (assessmentError) {
-    await supabaseAdmin.from('courses').delete().eq('id', course.id);
+    await getSupabaseAdmin().from('courses').delete().eq('id', course.id);
     console.error('[/api/manage/courses] default assessment create failed:', assessmentError.message);
     return NextResponse.json({ error: 'Course created settings could not be initialized. Confirm migration 009 has been applied, then retry.' }, { status: 503 });
   }

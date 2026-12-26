@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: { rpc: vi.fn() },
-}));
-import { supabaseAdmin } from '@/lib/supabase/admin';
+vi.mock('@/lib/supabase/admin', () => {
+  const mockAdmin = { rpc: vi.fn() };
+  return { getSupabaseAdmin: () => mockAdmin };
+});
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { consumeDatabaseRateLimit } from './rate-limit-db';
 
-const mockRpc = supabaseAdmin.rpc as unknown as ReturnType<typeof vi.fn>;
+const mockRpc = getSupabaseAdmin().rpc as unknown as ReturnType<typeof vi.fn>;
 const secret = 'test-rate-limit-hmac-secret-at-least-32-characters';
 
 describe('consumeDatabaseRateLimit', () => {

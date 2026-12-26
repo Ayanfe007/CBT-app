@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { questionSchema } from '@/lib/question-validation';
 
 const bulkCreateSchema = z.object({
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     }, { status: 400 });
   }
 
-  const { data: course, error: courseError } = await supabaseAdmin
+  const { data: course, error: courseError } = await getSupabaseAdmin()
     .from('courses')
     .select('id')
     .eq('id', parsed.data.course_id)
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     option_d: question.option_d?.trim() || null,
   }));
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('questions')
     .insert(rows)
     .select('id');

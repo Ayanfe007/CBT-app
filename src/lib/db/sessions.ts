@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import {
   normalizeStoredAnswer,
   normalizeStoredAnswers,
@@ -44,7 +44,7 @@ export async function createSession(input: {
   selectedQuestionCount: number;
   questionOrder: string[];
 }) {
-  const { data, error } = await supabaseAdmin.rpc('create_assessment_test_session', {
+  const { data, error } = await getSupabaseAdmin().rpc('create_assessment_test_session', {
     p_student_id: input.studentId,
     p_course_id: input.courseId,
     p_assessment_id: input.assessmentId,
@@ -63,7 +63,7 @@ export async function createSession(input: {
 }
 
 export async function getSession(sessionId: string): Promise<TestSession | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('test_sessions')
     .select('id, student_id, course_id, assessment_id, run_mode, assessment_title_snapshot, assessment_type_snapshot, selected_level, selected_duration_minutes, selected_question_count, question_order, answers, started_at, ends_at, submitted_at, submit_type, tab_switch_count, last_heartbeat_at, paused_seconds, disconnect_count, last_client_seq')
     .eq('id', sessionId)
@@ -86,7 +86,7 @@ export async function saveAnswers(input: {
     return { accepted: 0, lastClientSeq: session.last_client_seq ?? 0 };
   }
 
-  const { data: questionRows, error: questionsError } = await supabaseAdmin
+  const { data: questionRows, error: questionsError } = await getSupabaseAdmin()
     .from('questions')
     .select('id, question_type')
     .eq('course_id', session.course_id);
@@ -145,7 +145,7 @@ export async function saveAnswers(input: {
     return { accepted: 0, lastClientSeq: session.last_client_seq };
   }
 
-  const { error } = await supabaseAdmin
+  const { error } = await getSupabaseAdmin()
     .from('test_sessions')
     .update({
       answers: existing,
@@ -173,7 +173,7 @@ export async function heartbeat(input: {
   const session = await getSession(input.sessionId);
   if (!session) throw new Error('Session not found');
 
-  const { data: course } = await supabaseAdmin
+  const { data: course } = await getSupabaseAdmin()
     .from('courses')
     .select('max_pause_minutes, duration_minutes')
     .eq('id', session.course_id)
@@ -208,7 +208,7 @@ export async function heartbeat(input: {
 
   const remainingAllowanceSeconds = Math.max(0, maxPauseSeconds - pausedSeconds);
 
-  const { error } = await supabaseAdmin
+  const { error } = await getSupabaseAdmin()
     .from('test_sessions')
     .update({
       last_heartbeat_at: serverNow,
@@ -237,7 +237,7 @@ export async function markSubmitted(input: {
 }) {
   // Answer data is saved/merged before grading. Do not replace it here: the
   // auto-submit timer can hold an older client closure with an empty answer map.
-  const { error } = await supabaseAdmin
+  const { error } = await getSupabaseAdmin()
     .from('test_sessions')
     .update({
       submitted_at: input.submittedAt,
@@ -260,7 +260,7 @@ export async function extendTime(sessionId: string, minutes: number) {
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) {
     throw new Error('Extension must be between 1 and 60 minutes.');
   }
-  const { data, error } = await supabaseAdmin.rpc('extend_test_session_time', {
+  const { data, error } = await getSupabaseAdmin().rpc('extend_test_session_time', {
     p_session_id: sessionId,
     p_minutes: minutes,
   });
@@ -270,14 +270,14 @@ export async function extendTime(sessionId: string, minutes: number) {
 }
 
 export async function resetAttempt(sessionId: string) {
-  await supabaseAdmin.from('test_results').delete().eq('session_id', sessionId);
-  const { error } = await supabaseAdmin.from('test_sessions').delete().eq('id', sessionId);
+  await getSupabaseAdmin().from('test_results').delete().eq('session_id', sessionId);
+  const { error } = await getSupabaseAdmin().from('test_sessions').delete().eq('id', sessionId);
   if (error) throw error;
 }
 
 export async function markAbandoned(sessionId: string) {
   const submittedAt = new Date().toISOString();
-  const { error } = await supabaseAdmin
+  const { error } = await getSupabaseAdmin()
     .from('test_sessions')
     .update({ submitted_at: submittedAt, submit_type: 'abandoned' })
     .eq('id', sessionId);

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { normalizeStoredAnswers } from '@/lib/answers';
 import { normalizeQuestionType } from '@/lib/question-answers';
 import {
@@ -22,7 +22,7 @@ export async function GET(
     }
 
     const { id } = await params;
-    const { data: result, error: resultErr } = await supabaseAdmin
+    const { data: result, error: resultErr } = await getSupabaseAdmin()
       .from('test_results')
       .select('*, students(full_name, login_id), courses(course_code, title)')
       .eq('id', id)
@@ -33,7 +33,7 @@ export async function GET(
       return NextResponse.json({ error: 'Result not found.' }, { status: 404 });
     }
 
-    const { data: session, error: sessionErr } = await supabaseAdmin
+    const { data: session, error: sessionErr } = await getSupabaseAdmin()
       .from('test_sessions')
       .select('question_order, answers')
       .eq('id', result.session_id)
@@ -44,7 +44,7 @@ export async function GET(
       return NextResponse.json({ error: 'Test session not found.' }, { status: 404 });
     }
 
-    const { data: questions, error: questionsErr } = await supabaseAdmin
+    const { data: questions, error: questionsErr } = await getSupabaseAdmin()
       .from('questions')
       .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
       .eq('course_id', result.course_id);

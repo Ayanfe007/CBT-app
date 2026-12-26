@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { getSession } from './sessions';
 import { normalizeStoredAnswer, normalizeStoredAnswers, type StoredAnswer } from '@/lib/answers';
 import { isQuestionAnswerCorrect, normalizeQuestionType } from '@/lib/question-answers';
@@ -69,7 +69,7 @@ export async function gradeSession(
   const session = await getSession(sessionId);
   if (!session) return null;
 
-  const { data: course } = await supabaseAdmin
+  const { data: course } = await getSupabaseAdmin()
     .from('courses')
     .select('pass_mark_percent')
     .eq('id', session.course_id)
@@ -77,7 +77,7 @@ export async function gradeSession(
 
   const passMark = course?.pass_mark_percent ?? 50;
 
-  const { data: questions } = await supabaseAdmin
+  const { data: questions } = await getSupabaseAdmin()
     .from('questions')
     .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
     .eq('course_id', session.course_id)
@@ -173,14 +173,14 @@ export async function regradeSession(
   if (!graded) return null;
 
   // Check if a result already existed BEFORE upserting (for created/fixed tracking).
-  const { data: existingBefore } = await supabaseAdmin
+  const { data: existingBefore } = await getSupabaseAdmin()
     .from('test_results')
     .select('id')
     .eq('session_id', sessionId)
     .maybeSingle();
 
   // Upsert test_results (idempotent on session_id unique constraint).
-  const { error: resultErr } = await supabaseAdmin
+  const { error: resultErr } = await getSupabaseAdmin()
     .from('test_results')
     .upsert(
       {
@@ -204,7 +204,7 @@ export async function regradeSession(
 
   // Mark session submitted only after result is saved.
   if (!session.submitted_at) {
-    const { error: sessionErr } = await supabaseAdmin
+    const { error: sessionErr } = await getSupabaseAdmin()
       .from('test_sessions')
       .update({ submitted_at: new Date().toISOString(), submit_type: graded.submitType })
       .eq('id', session.id);
@@ -227,7 +227,7 @@ export async function regradeAllResults(): Promise<{
   unchanged: number;
   results: GradedResult[];
 }> {
-  const { data: sessions } = await supabaseAdmin
+  const { data: sessions } = await getSupabaseAdmin()
     .from('test_sessions')
     .select('id, submitted_at')
     .not('submitted_at', 'is', null)
@@ -242,7 +242,7 @@ export async function regradeAllResults(): Promise<{
 
   for (const s of sessions as any[]) {
     // Check if a result already exists.
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await getSupabaseAdmin()
       .from('test_results')
       .select('id')
       .eq('session_id', s.id)
@@ -273,7 +273,7 @@ export async function regradeAllResults(): Promise<{
  * the start route, the session-load route and the admin monitor.
  */
 export async function checkAndFinalizeAbandoned(session: any): Promise<boolean> {
-  const course = await supabaseAdmin
+  const course = await getSupabaseAdmin()
     .from('courses')
     .select('abandon_after_minutes')
     .eq('id', session.course_id)
@@ -294,7 +294,7 @@ export async function checkAndFinalizeAbandoned(session: any): Promise<boolean> 
   const inactiveMinutes = (now.getTime() - referenceMs) / 60000;
   if (inactiveMinutes > abandonAfterMinutes) {
     const submittedAt = now.toISOString();
-    await supabaseAdmin
+    await getSupabaseAdmin()
       .from('test_sessions')
       .update({
         submitted_at: submittedAt,
@@ -321,7 +321,7 @@ export async function finalizeExpiredSessions(): Promise<{
   const now = new Date();
 
   // Fetch all in-progress sessions with their courses.
-  const { data: sessions, error: sessionsError } = await supabaseAdmin
+  const { data: sessions, error: sessionsError } = await getSupabaseAdmin()
     .from('test_sessions')
     .select('*, courses(max_pause_minutes, duration_minutes, pass_mark_percent, abandon_after_minutes)')
     .is('submitted_at', null)
@@ -353,7 +353,7 @@ export async function finalizeExpiredSessions(): Promise<{
 
       if (inactiveMinutes > abandonAfterMinutes) {
         const submittedAt = now.toISOString();
-        await supabaseAdmin
+        await getSupabaseAdmin()
           .from('test_sessions')
           .update({ submitted_at: submittedAt, submit_type: 'abandoned' })
           .eq('id', s.id);
@@ -380,7 +380,7 @@ export async function finalizeExpiredSessions(): Promise<{
     const submittedAt = new Date(s.ends_at).toISOString();
 
     // Upsert result first (idempotent).
-    const { error: resultErr } = await supabaseAdmin
+    const { error: resultErr } = await getSupabaseAdmin()
       .from('test_results')
       .upsert(
         {
@@ -406,7 +406,7 @@ export async function finalizeExpiredSessions(): Promise<{
     }
 
     // Mark session submitted only after result is saved.
-    await supabaseAdmin
+    await getSupabaseAdmin()
       .from('test_sessions')
       .update({ submitted_at: submittedAt, submit_type: submitType })
       .eq('id', s.id);

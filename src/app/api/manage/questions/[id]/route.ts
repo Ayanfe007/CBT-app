@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { questionSchema, questionUpdateSchema } from '@/lib/question-validation';
 
 export const runtime = 'nodejs';
@@ -25,7 +25,7 @@ export async function PUT(
     return NextResponse.json({ error: 'Invalid question update.' }, { status: 400 });
   }
 
-  const { data: existing, error: existingError } = await supabaseAdmin
+  const { data: existing, error: existingError } = await getSupabaseAdmin()
     .from('questions')
     .select('id, course_id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
     .eq('id', id)
@@ -58,7 +58,7 @@ export async function PUT(
   if (typeof update.question_text === 'string') update.question_text = update.question_text.trim();
   if (typeof update.correct_option === 'string') update.correct_option = update.correct_option.trim();
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('questions')
     .update(update)
     .eq('id', id)
@@ -69,7 +69,7 @@ export async function PUT(
   }
 
   // Cached explanations are tied to the question text and answer specification.
-  const { error: cacheError } = await supabaseAdmin
+  const { error: cacheError } = await getSupabaseAdmin()
     .from('question_explanations')
     .delete()
     .eq('question_id', id);
@@ -88,7 +88,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
   }
   const { id } = await params;
-  const { error } = await supabaseAdmin.from('questions').delete().eq('id', id);
+  const { error } = await getSupabaseAdmin().from('questions').delete().eq('id', id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json({ ok: true });
 }

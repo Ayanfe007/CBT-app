@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { gradeSession } from '@/lib/db/grading';
 import { normalizeStoredAnswers } from '@/lib/answers';
@@ -52,7 +52,7 @@ export default async function ResultPage({
   const student = await verifyStudentSession();
   if (!student) redirect('/login');
 
-  const { data: session, error: fetchErr } = await supabaseAdmin
+  const { data: session, error: fetchErr } = await getSupabaseAdmin()
     .from('test_sessions')
     .select('id, student_id, course_id, assessment_id, assessment_title_snapshot, assessment_type_snapshot, selected_level, run_mode, selected_duration_minutes, selected_question_count, question_order, answers, submitted_at, submit_type, courses(*)')
     .eq('id', sessionId)
@@ -75,7 +75,7 @@ export default async function ResultPage({
   }
 
   // Count completed (non-abandoned) attempts for this student + course to determine retake eligibility.
-  const { data: allSessions } = await supabaseAdmin
+  const { data: allSessions } = await getSupabaseAdmin()
     .from('test_sessions')
     .select('id, submitted_at, submit_type')
     .eq('student_id', student.studentId)
@@ -84,7 +84,7 @@ export default async function ResultPage({
   const completedAttempts = (allSessions ?? []).filter(
     (x: any) => x.submitted_at && x.submit_type !== 'abandoned'
   ).length;
-  const { data: assignment } = await supabaseAdmin
+  const { data: assignment } = await getSupabaseAdmin()
     .from('course_assignments')
     .select('attempts_override')
     .eq('student_id', student.studentId)
@@ -103,7 +103,7 @@ export default async function ResultPage({
     max_attempts: maxAttempts,
   };
 
-  let { data: result, error: resultErr } = await supabaseAdmin
+  let { data: result, error: resultErr } = await getSupabaseAdmin()
     .from('test_results')
     .select('*')
     .eq('session_id', sessionId)
@@ -165,7 +165,7 @@ export default async function ResultPage({
       review = toReviewItems(fallbackReview);
     } else {
       // Legacy results have no snapshot; build one from their saved attempt data.
-      const { data: questions } = await supabaseAdmin
+      const { data: questions } = await getSupabaseAdmin()
         .from('questions')
         .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
         .eq('course_id', s.course_id)

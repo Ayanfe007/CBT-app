@@ -2,7 +2,7 @@ import { compare } from 'bcryptjs';
 import { NextResponse } from 'next/server';
 import { createProfileSession } from '@/lib/auth/sessions';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { profileLoginSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     });
     if (!usernameLimit.allowed) return rateLimitResponse(usernameLimit.resetAt);
 
-    const { data: profile, error } = await supabaseAdmin
+    const { data: profile, error } = await getSupabaseAdmin()
       .from('profiles')
       .select('id, password_hash, is_active, role, session_version, email_verified_at')
       .eq('username', username)

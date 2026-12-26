@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { generateOtpCode, hashOtp, normalizeEmail } from './otp';
 import type { OtpPurpose } from '@/lib/email/mailer';
 
@@ -11,7 +11,7 @@ export async function issueOtpChallenge(input: {
   const email = normalizeEmail(input.email);
   const code = generateOtpCode();
   const codeHash = hashOtp({ email, purpose: input.purpose, code });
-  const { data, error } = await supabaseAdmin.rpc('issue_auth_otp', {
+  const { data, error } = await getSupabaseAdmin().rpc('issue_auth_otp', {
     p_email: email,
     p_purpose: input.purpose,
     p_code_hash: codeHash,
@@ -39,7 +39,7 @@ export async function consumeOtpChallenge(input: {
 }> {
   const email = normalizeEmail(input.email);
   const codeHash = hashOtp({ email, purpose: input.purpose, code: input.code });
-  const { data, error } = await supabaseAdmin.rpc('consume_auth_otp', {
+  const { data, error } = await getSupabaseAdmin().rpc('consume_auth_otp', {
     p_email: email,
     p_purpose: input.purpose,
     p_code_hash: codeHash,

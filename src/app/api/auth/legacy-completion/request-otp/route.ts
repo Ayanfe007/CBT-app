@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { issueOtpChallenge } from '@/lib/auth/otp-db';
 import { sendOtpEmail } from '@/lib/email/mailer';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { legacyCompletionRequestSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     });
     if (!accountLimit.allowed) return rateLimitResponse(accountLimit.resetAt);
 
-    const { data: profile, error } = await supabaseAdmin
+    const { data: profile, error } = await getSupabaseAdmin()
       .from('profiles')
       .select('id, legacy_pin_hash, password_hash, is_active, role')
       .eq('username', username)
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     const validPin = await compare(pin, profile.legacy_pin_hash);
     if (!validPin) return NextResponse.json({ ok: true, message: genericMessage });
 
-    const { data: emailOwner, error: emailError } = await supabaseAdmin
+    const { data: emailOwner, error: emailError } = await getSupabaseAdmin()
       .from('profiles')
       .select('id')
       .eq('email', email)

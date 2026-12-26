@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyStudentSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
 import { markAbandoned } from '@/lib/db/sessions';
 import { normalizeStoredAnswers } from '@/lib/answers';
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
       // best-effort
     }
 
-    const { data: session, error: fetchErr } = await supabaseAdmin
+    const { data: session, error: fetchErr } = await getSupabaseAdmin()
       .from('test_sessions')
       .select('id, student_id, submit_type, submitted_at, course_id, assessment_id, assessment_title_snapshot, assessment_type_snapshot, selected_level, run_mode, selected_duration_minutes, selected_question_count, last_heartbeat_at, started_at, question_order, ends_at, answers, paused_seconds, last_client_seq')
       .eq('id', sessionId)
@@ -51,7 +51,7 @@ export async function GET(req: Request) {
     if (session.submitted_at) {
       let resultId: string | null = null;
       if (session.submit_type !== 'abandoned') {
-        const { data: result } = await supabaseAdmin
+        const { data: result } = await getSupabaseAdmin()
           .from('test_results')
           .select('id')
           .eq('session_id', sessionId)
@@ -68,7 +68,7 @@ export async function GET(req: Request) {
     }
 
     // Check abandon rule.
-    const { data: course } = await supabaseAdmin
+    const { data: course } = await getSupabaseAdmin()
       .from('courses')
       .select('abandon_after_minutes')
       .eq('id', session.course_id)
@@ -92,7 +92,7 @@ export async function GET(req: Request) {
     }
 
     const questionOrder = (session.question_order as string[]) ?? [];
-    const { data: questions } = await supabaseAdmin
+    const { data: questions } = await getSupabaseAdmin()
       .from('questions')
       .select('id, question_type, question_text, option_a, option_b, option_c, option_d')
       .in('id', questionOrder)

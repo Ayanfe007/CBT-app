@@ -1,5 +1,5 @@
 import 'server-only';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 function requireServerEnv(name: 'NEXT_PUBLIC_SUPABASE_URL' | 'SUPABASE_SERVICE_ROLE_KEY'): string {
   const value = process.env[name];
@@ -9,11 +9,17 @@ function requireServerEnv(name: 'NEXT_PUBLIC_SUPABASE_URL' | 'SUPABASE_SERVICE_R
   return value;
 }
 
-// This application accesses Supabase through server-side API routes only. Never
-// expose this service-role client or its key to browser/client components.
-const supabaseUrl = requireServerEnv('NEXT_PUBLIC_SUPABASE_URL');
-const serviceRoleKey = requireServerEnv('SUPABASE_SERVICE_ROLE_KEY');
+let client: SupabaseClient<any> | null = null;
 
-export const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+// Create the service-role client only when a server request first uses it.
+// Never expose this client or its key to browser/client components.
+export function getSupabaseAdmin(): SupabaseClient<any> {
+  if (!client) {
+    const supabaseUrl = requireServerEnv('NEXT_PUBLIC_SUPABASE_URL');
+    const serviceRoleKey = requireServerEnv('SUPABASE_SERVICE_ROLE_KEY');
+    client = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return client;
+}

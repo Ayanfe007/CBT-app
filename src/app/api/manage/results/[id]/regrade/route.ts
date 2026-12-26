@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
 import { regradeSession } from '@/lib/db/grading';
 import { normalizeStoredAnswers } from '@/lib/answers';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,7 @@ export async function POST(
     }
 
     const { id } = await params;
-    const { data: result, error: resultErr } = await supabaseAdmin
+    const { data: result, error: resultErr } = await getSupabaseAdmin()
       .from('test_results')
       .select('id, session_id, submit_type')
       .eq('id', id)
@@ -31,7 +31,7 @@ export async function POST(
       return NextResponse.json({ error: 'Abandoned attempts do not have grades to regrade.' }, { status: 400 });
     }
 
-    const { data: session, error: sessionErr } = await supabaseAdmin
+    const { data: session, error: sessionErr } = await getSupabaseAdmin()
       .from('test_sessions')
       .select('question_order, answers')
       .eq('id', result.session_id)

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { arePlannedCoursesValid, isValidCoursePlanLevel } from '@/lib/student-course-plan';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,7 @@ export async function PUT(req: Request) {
   const { level, courseIds } = parsed.data;
   let availableCourses: Array<{ id: string; course_code: string; is_active: boolean | null }> = [];
   if (courseIds.length > 0) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await getSupabaseAdmin()
       .from('courses')
       .select('id, course_code, is_active')
       .in('id', courseIds);
@@ -46,7 +46,7 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: 'Choose only active courses from your selected level.' }, { status: 400 });
   }
 
-  const { data: savedPlan, error: saveError } = await supabaseAdmin
+  const { data: savedPlan, error: saveError } = await getSupabaseAdmin()
     .from('student_course_plans')
     .upsert({
       student_id: student.studentId,

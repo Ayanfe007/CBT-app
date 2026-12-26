@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { assessmentOptionSchema } from '@/lib/assessment-option-schema';
 
 export const runtime = 'nodejs';
@@ -20,7 +20,7 @@ export async function PUT(req: Request, { params }: Context) {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
 
-  const { data: existing, error: fetchError } = await supabaseAdmin
+  const { data: existing, error: fetchError } = await getSupabaseAdmin()
     .from('assessment_options')
     .select('*')
     .eq('id', id)
@@ -34,7 +34,7 @@ export async function PUT(req: Request, { params }: Context) {
     return NextResponse.json({ error: 'Invalid assessment settings.', details: parsed.error.issues }, { status: 400 });
   }
 
-  const { data: course, error: courseError } = await supabaseAdmin
+  const { data: course, error: courseError } = await getSupabaseAdmin()
     .from('courses')
     .select('id, questions_per_test')
     .eq('id', parsed.data.course_id)
@@ -50,7 +50,7 @@ export async function PUT(req: Request, { params }: Context) {
     return NextResponse.json({ error: `Preset question counts cannot exceed this course's ${courseQuestionCap}-question limit.` }, { status: 400 });
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('assessment_options')
     .update({ ...parsed.data, updated_at: new Date().toISOString() })
     .eq('id', id)
@@ -69,7 +69,7 @@ export async function DELETE(_req: Request, { params }: Context) {
     return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
   }
   const { id } = await params;
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('assessment_options')
     .update({ is_active: false, updated_at: new Date().toISOString() })
     .eq('id', id)

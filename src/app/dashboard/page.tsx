@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
 import { filterPlannedCourseIds, isValidCoursePlanLevel } from '@/lib/student-course-plan';
@@ -20,7 +20,7 @@ export default async function DashboardPage() {
 
   // Students choose from every active course; assignments remain available for
   // per-student attempt overrides, but are no longer an access gate.
-  const { data: courseRows, error: courseError } = await supabaseAdmin
+  const { data: courseRows, error: courseError } = await getSupabaseAdmin()
     .from('courses')
     .select('id, course_code, title, duration_minutes, questions_per_test, is_active, show_result_to_student, max_attempts')
     .order('course_code');
@@ -40,15 +40,15 @@ export default async function DashboardPage() {
   const coursesFromDb = courseRows ?? [];
   const courseIds = coursesFromDb.map((course) => course.id as string);
   const [assignmentResult, sessionResult, coursePlanResult] = await Promise.all([
-    supabaseAdmin
+    getSupabaseAdmin()
       .from('course_assignments')
       .select('course_id, attempts_override')
       .eq('student_id', student.studentId),
-    supabaseAdmin
+    getSupabaseAdmin()
       .from('test_sessions')
       .select('id, course_id, submitted_at, submit_type')
       .eq('student_id', student.studentId),
-    supabaseAdmin
+    getSupabaseAdmin()
       .from('student_course_plans')
       .select('selected_level, planned_course_ids')
       .eq('student_id', student.studentId)
@@ -92,7 +92,7 @@ export default async function DashboardPage() {
   let assessments: any[] = [];
   let assessmentLoadError: string | undefined;
   if (courseIds.length > 0) {
-    const assessmentResult = await supabaseAdmin
+    const assessmentResult = await getSupabaseAdmin()
       .from('assessment_options')
       .select('id, course_id, title, assessment_type, is_active, available_from, available_until, allow_exam_mode, allow_test_mode, allow_custom_time, exam_mode_duration_minutes, test_mode_duration_minutes, exam_mode_question_count, test_mode_question_count, max_duration_minutes, min_custom_duration_minutes, minimum_questions, maximum_questions')
       .in('course_id', courseIds)
@@ -107,7 +107,7 @@ export default async function DashboardPage() {
 
   const activeCourses = coursesFromDb.filter((course) => course.is_active === true);
   const questionCountEntries = await Promise.all(activeCourses.map(async (course) => {
-    const { count, error } = await supabaseAdmin
+    const { count, error } = await getSupabaseAdmin()
       .from('questions')
       .select('id', { count: 'exact', head: true })
       .eq('course_id', course.id);

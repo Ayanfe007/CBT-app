@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
 const bulkDeleteSchema = z.object({
   course_id: z.string().uuid(),
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   }
   const { course_id: courseId, question_ids: questionIds } = parsed.data;
 
-  const { data: ownedQuestions, error: lookupError } = await supabaseAdmin
+  const { data: ownedQuestions, error: lookupError } = await getSupabaseAdmin()
     .from('questions')
     .select('id')
     .eq('course_id', courseId)
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'One or more selected questions do not belong to this course. Nothing was deleted.' }, { status: 400 });
   }
 
-  const { data: deletedQuestions, error: deleteError } = await supabaseAdmin
+  const { data: deletedQuestions, error: deleteError } = await getSupabaseAdmin()
     .from('questions')
     .delete()
     .eq('course_id', courseId)

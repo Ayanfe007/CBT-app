@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
 
 export const runtime = 'nodejs';
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   const search = searchParams.get('search');
 
   // Graded results (have test_results rows).
-  let query = supabaseAdmin
+  let query = getSupabaseAdmin()
     .from('test_results')
     .select(
       `*, students(full_name, login_id), courses(course_code, title), test_sessions(submit_type, tab_switch_count)`
@@ -42,7 +42,7 @@ export async function GET(req: Request) {
   let results = (data ?? []) as any[];
 
   // Abandoned sessions (no test_results row) — fetch separately and merge.
-  let abandonQuery = supabaseAdmin
+  let abandonQuery = getSupabaseAdmin()
     .from('test_sessions')
     .select(
       `id, student_id, course_id, submitted_at, submit_type, paused_seconds, disconnect_count, students(full_name, login_id), courses(course_code, title)`

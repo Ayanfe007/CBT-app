@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { issueOtpChallenge } from '@/lib/auth/otp-db';
 import { sendOtpEmail } from '@/lib/email/mailer';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { emailSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     });
     if (!emailLimit.allowed) return rateLimitResponse(emailLimit.resetAt);
 
-    const { data: profile, error } = await supabaseAdmin
+    const { data: profile, error } = await getSupabaseAdmin()
       .from('profiles')
       .select('id, email_verified_at, is_active, password_hash')
       .eq('email', email)

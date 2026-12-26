@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { getAcceptedAnswers } from '@/lib/question-answers';
 
 export const runtime = 'nodejs';
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'course_id required.' }, { status: 400 });
   }
 
-  const { data: questions } = await supabaseAdmin
+  const { data: questions } = await getSupabaseAdmin()
     .from('questions')
     .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
     .eq('course_id', courseId)

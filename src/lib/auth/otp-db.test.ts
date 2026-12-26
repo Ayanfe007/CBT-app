@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: { rpc: vi.fn() },
-}));
-import { supabaseAdmin } from '@/lib/supabase/admin';
+vi.mock('@/lib/supabase/admin', () => {
+  const mockAdmin = { rpc: vi.fn() };
+  return { getSupabaseAdmin: () => mockAdmin };
+});
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { hashOtp } from './otp';
 import { consumeOtpChallenge, issueOtpChallenge } from './otp-db';
 
-const mockRpc = supabaseAdmin.rpc as unknown as ReturnType<typeof vi.fn>;
+const mockRpc = getSupabaseAdmin().rpc as unknown as ReturnType<typeof vi.fn>;
 const secret = 'test-only-otp-hmac-secret-at-least-32-chars';
 
 describe('OTP database helpers', () => {

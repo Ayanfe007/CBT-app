@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyStudentSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { testFeedbackSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   }
   const sessionId = parsedSessionId.data;
 
-  const { data: session, error: sessionError } = await supabaseAdmin
+  const { data: session, error: sessionError } = await getSupabaseAdmin()
     .from('test_sessions')
     .select('id, student_id, submitted_at')
     .eq('id', sessionId)
@@ -50,7 +50,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Feedback is unavailable for this session.' }, { status: 404 });
   }
 
-  const { data: feedback, error } = await supabaseAdmin
+  const { data: feedback, error } = await getSupabaseAdmin()
     .from('test_feedback')
     .select('rating, comment, created_at, updated_at')
     .eq('session_id', sessionId)
@@ -81,7 +81,7 @@ export async function POST(req: Request) {
   }
 
   const { sessionId, rating, comment } = parsed.data;
-  const { data: session, error: sessionError } = await supabaseAdmin
+  const { data: session, error: sessionError } = await getSupabaseAdmin()
     .from('test_sessions')
     .select('id, student_id, course_id, submitted_at')
     .eq('id', sessionId)
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Feedback is unavailable for this session.' }, { status: 404 });
   }
 
-  const { data: existing, error: existingError } = await supabaseAdmin
+  const { data: existing, error: existingError } = await getSupabaseAdmin()
     .from('test_feedback')
     .select('student_id')
     .eq('session_id', sessionId)
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Feedback could not be saved for this session.' }, { status: 409 });
   }
 
-  const { data: feedback, error: saveError } = await supabaseAdmin
+  const { data: feedback, error: saveError } = await getSupabaseAdmin()
     .from('test_feedback')
     .upsert({
       session_id: sessionId,

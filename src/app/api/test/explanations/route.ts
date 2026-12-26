@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyStudentSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
 import { generateGroqExplanation } from '@/lib/groq';
 import { normalizeStoredAnswers } from '@/lib/answers';
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     }
     const { sessionId, questionId } = parsed.data;
 
-    const { data: session, error: sessionError } = await supabaseAdmin
+    const { data: session, error: sessionError } = await getSupabaseAdmin()
       .from('test_sessions')
       .select('id, student_id, course_id, question_order, answers, submitted_at')
       .eq('id', sessionId)
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Question not found in this attempt.' }, { status: 404 });
     }
 
-    const { data: result, error: resultError } = await supabaseAdmin
+    const { data: result, error: resultError } = await getSupabaseAdmin()
       .from('test_results')
       .select('id, session_id, student_id, course_id, review_json')
       .eq('session_id', sessionId)
@@ -86,13 +86,13 @@ export async function POST(req: Request) {
     // A submitted session is enough for legacy attempts that predate a result
     // row. The review fallback below rebuilds the snapshot from saved answers.
 
-    const { data: course } = await supabaseAdmin
+    const { data: course } = await getSupabaseAdmin()
       .from('courses')
       .select('course_code')
       .eq('id', session.course_id)
       .maybeSingle();
 
-    const { data: question, error: questionError } = await supabaseAdmin
+    const { data: question, error: questionError } = await getSupabaseAdmin()
       .from('questions')
       .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
       .eq('id', questionId)
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     }
 
     if (!snapshotItem) {
-      const { data: questions, error: questionsError } = await supabaseAdmin
+      const { data: questions, error: questionsError } = await getSupabaseAdmin()
         .from('questions')
         .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
         .eq('course_id', session.course_id);
@@ -160,7 +160,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'AI explanations are not configured.' }, { status: 503 });
     }
 
-    const { data: cached, error: cacheError } = await supabaseAdmin
+    const { data: cached, error: cacheError } = await getSupabaseAdmin()
       .from('question_explanations')
       .select('explanation, model')
       .eq('question_id', questionId)
@@ -193,7 +193,7 @@ export async function POST(req: Request) {
 
     // Audit the actual provider attempt before calling Groq. Failure to write an
     // audit row must not expose provider or database internals to the student.
-    const { error: auditError } = await supabaseAdmin
+    const { error: auditError } = await getSupabaseAdmin()
       .from('ai_usage')
       .insert({
         student_id: student.studentId,
@@ -219,7 +219,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Could not generate an explanation right now.' }, { status: 502 });
     }
 
-    const { error: cacheWriteError } = await supabaseAdmin
+    const { error: cacheWriteError } = await getSupabaseAdmin()
       .from('question_explanations')
       .upsert({
         question_id: questionId,

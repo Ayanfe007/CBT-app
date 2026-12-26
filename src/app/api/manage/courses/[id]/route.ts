@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { getAcademicLevelFromCourseCode } from '@/lib/assessment-rules';
 
 const courseSchema = z.object({
@@ -27,7 +27,7 @@ export async function GET(
     return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
   }
   const { id } = await params;
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('courses')
     .select('*')
     .eq('id', id)
@@ -53,7 +53,7 @@ export async function PUT(
   if (parsed.data.course_code && getAcademicLevelFromCourseCode(parsed.data.course_code) == null) {
     return NextResponse.json({ error: 'Course code must contain one three- or four-digit course number, for example CHM 101.' }, { status: 400 });
   }
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('courses')
     .update(parsed.data)
     .eq('id', id)
@@ -75,7 +75,7 @@ export async function PUT(
     defaultSettings.maximum_questions = cap != null && cap > 0 ? cap : null;
   }
   if (Object.keys(defaultSettings).length) {
-    const { error: settingsError } = await supabaseAdmin
+    const { error: settingsError } = await getSupabaseAdmin()
       .from('assessment_options')
       .update({ ...defaultSettings, updated_at: new Date().toISOString() })
       .eq('course_id', id)
@@ -95,7 +95,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
   }
   const { id } = await params;
-  const { error } = await supabaseAdmin.from('courses').delete().eq('id', id);
+  const { error } = await getSupabaseAdmin().from('courses').delete().eq('id', id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json({ ok: true });
 }

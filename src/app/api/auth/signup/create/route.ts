@@ -7,7 +7,7 @@ import {
   hasSignupVerificationCookie,
 } from '@/lib/auth/signup-verification';
 import { consumeDatabaseRateLimit } from '@/lib/rate-limit-db';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { signupCreateSchema } from '@/lib/validators';
 
 export const runtime = 'nodejs';
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
     const passwordHash = await hash(password, 12);
     const shadowPin = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const shadowPinHash = await hash(shadowPin, 10);
-    const { data: profileId, error } = await supabaseAdmin.rpc('create_student_profile', {
+    const { data: profileId, error } = await getSupabaseAdmin().rpc('create_student_profile', {
       p_username: username,
       p_full_name: fullName,
       p_email: email,

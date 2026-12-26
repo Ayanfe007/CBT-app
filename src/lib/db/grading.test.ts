@@ -1,17 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: { from: vi.fn() },
-}));
+vi.mock('@/lib/supabase/admin', () => {
+  const mockAdmin = { from: vi.fn() };
+  return { getSupabaseAdmin: () => mockAdmin };
+});
 vi.mock('./sessions', () => ({
   getSession: vi.fn(),
 }));
 
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { getSession } from './sessions';
 import { gradeSession, regradeSession } from './grading';
 
-const mockFrom = supabaseAdmin.from as unknown as ReturnType<typeof vi.fn>;
+const mockFrom = getSupabaseAdmin().from as unknown as ReturnType<typeof vi.fn>;
 const mockGetSession = getSession as unknown as ReturnType<typeof vi.fn>;
 
 /**

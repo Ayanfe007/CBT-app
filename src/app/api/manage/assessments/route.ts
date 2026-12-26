@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import { assessmentOptionSchema } from '@/lib/assessment-option-schema';
 
 export const runtime = 'nodejs';
@@ -10,7 +10,7 @@ export async function GET() {
   if (!(await verifyAdminSession())) {
     return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
   }
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('assessment_options')
     .select('*, courses(id, course_code, title, duration_minutes, questions_per_test, is_active)')
     .order('created_at', { ascending: false });
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Invalid assessment settings.', details: parsed.error.issues }, { status: 400 });
   }
 
-  const { data: course, error: courseError } = await supabaseAdmin
+  const { data: course, error: courseError } = await getSupabaseAdmin()
     .from('courses')
     .select('id, questions_per_test')
     .eq('id', parsed.data.course_id)
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Preset question counts cannot exceed this course's ${courseQuestionCap}-question limit.` }, { status: 400 });
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from('assessment_options')
     .insert(parsed.data)
     .select('*')
