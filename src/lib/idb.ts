@@ -49,7 +49,9 @@ export interface PendingAnswer {
   id: string;
   sessionId: string;
   questionId: string;
-  letter: string;
+  /** MCQ letter; German responses use text instead. */
+  letter?: string;
+  text?: string;
   seq: number;
   ts: number;
 }
@@ -60,6 +62,7 @@ export interface SessionCache {
   questions: Array<{
     id: string;
     question_text: string;
+    question_type?: 'mcq' | 'german';
     options: Record<'A' | 'B' | 'C' | 'D', string>;
   }>;
 }

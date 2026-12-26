@@ -1,21 +1,46 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { gradeSession } from '@/lib/db/grading';
-import { classifyStoredAnswer, normalizeStoredAnswers } from '@/lib/answers';
+import { normalizeStoredAnswers } from '@/lib/answers';
+import { normalizeQuestionType, type QuestionType } from '@/lib/question-answers';
+import {
+  buildReviewSnapshot,
+  isReviewSnapshot,
+  type ReviewSnapshot,
+} from '@/lib/review';
 import { redirect } from 'next/navigation';
 import CourseStartButton from '@/app/dashboard/course-start-button';
 import FeedbackForm from './feedback-form';
+import ExplanationButton from './explanation-button';
 
 export const dynamic = 'force-dynamic';
 
 interface ReviewItem {
+  questionId: string;
   questionNumber: number;
+  questionType: QuestionType;
   questionText: string;
   options: { A: string; B: string; C: string; D: string };
   studentAnswer: string | null;
   correctAnswer: string | null;
+  acceptedAnswers: string[];
   answerStatus: 'correct' | 'incorrect' | 'unanswered' | 'unrecognized';
   isCorrect: boolean;
+}
+
+function toReviewItems(snapshot: ReviewSnapshot): ReviewItem[] {
+  return snapshot.map((item) => ({
+    questionId: item.question_id,
+    questionNumber: item.question_number,
+    questionType: item.question_type,
+    questionText: item.question_text,
+    options: item.options,
+    studentAnswer: item.student_answer,
+    correctAnswer: item.correct_answer,
+    acceptedAnswers: item.accepted_answers,
+    answerStatus: item.answer_status,
+    isCorrect: item.is_correct,
+  }));
 }
 
 export default async function ResultPage({
@@ -84,10 +109,12 @@ export default async function ResultPage({
     .eq('session_id', sessionId)
     .maybeSingle();
 
+  let fallbackReview: ReviewSnapshot | null = null;
   if (!result) {
     try {
       const regraded = await gradeSession(sessionId, 'manual');
       if (regraded) {
+        fallbackReview = regraded.reviewJson;
         result = {
           id: '',
           session_id: sessionId,
@@ -128,48 +155,38 @@ export default async function ResultPage({
 
   let review: ReviewItem[] | null = null;
   if (showReview) {
-    const { data: questions } = await supabaseAdmin
-      .from('questions')
-      .select('id, question_text, option_a, option_b, option_c, option_d, correct_option')
-      .eq('course_id', s.course_id)
-      .order('created_at');
+    const savedSnapshot = result && isReviewSnapshot(result.review_json)
+      ? result.review_json as ReviewSnapshot
+      : null;
 
-    const questionOrder = (s.question_order as string[]) ?? [];
-    const rawAnswers =
-      s.answers && typeof s.answers === 'object' && !Array.isArray(s.answers)
-        ? s.answers as Record<string, unknown>
-        : {};
-    const answers = normalizeStoredAnswers(rawAnswers);
-    const qMap = new Map((questions as any[] | null)?.map((q) => [q.id, q]) ?? []);
+    if (savedSnapshot) {
+      review = toReviewItems(savedSnapshot);
+    } else if (fallbackReview) {
+      review = toReviewItems(fallbackReview);
+    } else {
+      // Legacy results have no snapshot; build one from their saved attempt data.
+      const { data: questions } = await supabaseAdmin
+        .from('questions')
+        .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
+        .eq('course_id', s.course_id)
+        .order('created_at');
 
-    review = questionOrder.map((qId: string, idx: number) => {
-      const q = qMap.get(qId);
-      if (!q) return null;
-      const studentAnswer = answers[qId]?.letter ?? null;
-      const correctAnswer = q.correct_option ?? null;
-      const rawKind = classifyStoredAnswer(rawAnswers[qId]);
-      const answerStatus = rawKind === 'unrecognized'
-        ? 'unrecognized'
-        : rawKind === 'missing'
-          ? 'unanswered'
-          : studentAnswer === correctAnswer
-            ? 'correct'
-            : 'incorrect';
-      return {
-        questionNumber: idx + 1,
-        questionText: q.question_text,
-        options: {
-          A: q.option_a ?? '',
-          B: q.option_b ?? '',
-          C: q.option_c ?? '',
-          D: q.option_d ?? '',
-        },
-        studentAnswer,
-        correctAnswer,
-        answerStatus,
-        isCorrect: answerStatus === 'correct',
-      };
-    }).filter(Boolean) as ReviewItem[];
+      const questionOrder = (s.question_order as string[]) ?? [];
+      const rawAnswers =
+        s.answers && typeof s.answers === 'object' && !Array.isArray(s.answers)
+          ? s.answers as Record<string, unknown>
+          : {};
+      const questionTypes = Object.fromEntries(
+        (questions ?? []).map((question) => [
+          question.id,
+          normalizeQuestionType(question.question_type),
+        ]),
+      );
+      const answers = normalizeStoredAnswers(rawAnswers, questionTypes);
+      review = toReviewItems(
+        buildReviewSnapshot(questionOrder, questions, answers, rawAnswers),
+      );
+    }
   }
 
   const answeredCount = review?.filter((item) => item.answerStatus === 'correct' || item.answerStatus === 'incorrect').length ?? 0;
@@ -299,7 +316,7 @@ export default async function ResultPage({
               </p>
               {unrecognizedCount > 0 && (
                 <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                  Some saved responses use an older format that cannot be matched safely to A–D. The score for this attempt may need administrator review.
+                  Some saved responses use an older format that cannot be matched safely to the question format. The score for this attempt may need administrator review.
                 </div>
               )}
               <div className="space-y-4">
@@ -333,36 +350,64 @@ export default async function ResultPage({
                     <div className="text-slate-800 mb-3">{item.questionText}</div>
                     {item.answerStatus === 'unrecognized' && (
                       <p className="text-xs text-amber-700 mb-3">
-                        A saved response exists, but its old format cannot be safely identified as A, B, C, or D.
+                        A saved response exists, but its older format cannot be safely identified.
                       </p>
                     )}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                      {(['A', 'B', 'C', 'D'] as const).map((letter) => {
-                        const isStudent = item.studentAnswer === letter;
-                        const isCorrect = item.correctAnswer === letter;
-                        return (
-                          <div
-                            key={letter}
-                            className={`p-2 rounded text-left border ${
-                              isCorrect
-                                ? 'bg-green-50 border-green-200 text-green-800'
-                                : isStudent
-                                ? 'bg-red-50 border-red-200 text-red-800'
-                                : 'bg-slate-50 border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            <span className="font-mono font-bold mr-1">{letter}</span>{' '}
-                            {item.options[letter]}
-                            {isCorrect && <span className="ml-2 text-green-600 text-xs">✓ correct</span>}
-                            {isStudent && (
-                              <span className={`ml-2 text-xs ${isCorrect ? 'text-green-700' : 'text-red-600'}`}>
-                                your answer
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                    {item.questionType === 'german' ? (
+                      <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm">
+                        <div className="text-slate-700">
+                          <span className="font-semibold">Your answer:</span>{' '}
+                          {item.studentAnswer || 'No answer'}
+                        </div>
+                        <div className="mt-2 text-green-800">
+                          {item.acceptedAnswers.length > 0 ? (
+                            <>
+                              <span className="font-semibold">Correct answer:</span>{' '}
+                              {item.acceptedAnswers[0]}
+                              {item.acceptedAnswers.length > 1 && (
+                                <div className="mt-1 text-xs text-slate-600">
+                                  Also accepted: {item.acceptedAnswers.slice(1).join(', ')}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <><span className="font-semibold">Correct answer:</span>{' '}
+                              {item.correctAnswer || '—'}</>
+                          )}
+                        </div>
+                        {item.answerStatus !== 'correct' && item.answerStatus !== 'unrecognized' && (
+                          <ExplanationButton sessionId={s.id} questionId={item.questionId} />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                        {(['A', 'B', 'C', 'D'] as const).map((letter) => {
+                          const isStudent = item.studentAnswer === letter;
+                          const isCorrect = item.correctAnswer === letter;
+                          return (
+                            <div
+                              key={letter}
+                              className={`p-2 rounded text-left border ${
+                                isCorrect
+                                  ? 'bg-green-50 border-green-200 text-green-800'
+                                  : isStudent
+                                  ? 'bg-red-50 border-red-200 text-red-800'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <span className="font-mono font-bold mr-1">{letter}</span>{' '}
+                              {item.options[letter]}
+                              {isCorrect && <span className="ml-2 text-green-600 text-xs">✓ correct</span>}
+                              {isStudent && (
+                                <span className={`ml-2 text-xs ${isCorrect ? 'text-green-700' : 'text-red-600'}`}>
+                                  your answer
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

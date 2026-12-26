@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { getAcceptedAnswers } from '@/lib/question-answers';
 
 export const runtime = 'nodejs';
+
+const GERMAN_BLANK = /_{2,}/;
 
 export async function GET(req: Request) {
   if (!(await verifyAdminSession())) {
@@ -17,7 +20,7 @@ export async function GET(req: Request) {
 
   const { data: questions } = await supabaseAdmin
     .from('questions')
-    .select('id, question_text, option_a, option_b, option_c, option_d, correct_option')
+    .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
     .eq('course_id', courseId)
     .order('created_at');
 
@@ -28,15 +31,37 @@ export async function GET(req: Request) {
   const results: any[] = [];
 
   for (const q of questions) {
-    const correct = q.correct_option;
-    const opts = [q.option_a, q.option_b, q.option_c, q.option_d];
+    const correct = (q.correct_option ?? '').trim();
+    let pass = true;
+    let reason = '';
+
+    if (q.question_type === 'german') {
+      const acceptedAnswers = getAcceptedAnswers(correct);
+      if (!GERMAN_BLANK.test(q.question_text)) {
+        pass = false;
+        reason = 'German question is missing a gap marker.';
+      } else if (acceptedAnswers.length === 0) {
+        pass = false;
+        reason = 'No correct answer set.';
+      }
+
+      results.push({
+        questionId: q.id,
+        questionText: q.question_text,
+        questionType: 'german',
+        pass,
+        reason,
+        correct_option: correct,
+        accepted_answers: acceptedAnswers,
+        wrong_letter_tested: null,
+      });
+      continue;
+    }
+
     const letters = ['A', 'B', 'C', 'D'] as const;
 
     // Find a wrong letter (different from correct).
     const wrongLetter = letters.find((l) => l !== correct);
-
-    let pass = true;
-    let reason = '';
 
     // Data integrity check: exactly one correct option letter is set.
     if (!correct) {
@@ -47,6 +72,7 @@ export async function GET(req: Request) {
     results.push({
       questionId: q.id,
       questionText: q.question_text,
+      questionType: 'mcq',
       pass,
       reason,
       correct_option: correct,

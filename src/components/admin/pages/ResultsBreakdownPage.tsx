@@ -6,10 +6,13 @@ import { usePathname } from 'next/navigation';
 type OptionLetter = 'A' | 'B' | 'C' | 'D';
 
 interface BreakdownItem {
+  questionId: string;
   questionNumber: number;
+  questionType: 'mcq' | 'german';
   questionText: string;
-  studentAnswer: OptionLetter | null;
-  correctAnswer: OptionLetter | null;
+  studentAnswer: string | null;
+  correctAnswer: string | null;
+  acceptedAnswers: string[];
   answerStatus: 'correct' | 'incorrect' | 'unanswered' | 'unrecognized';
   isCorrect: boolean;
   options?: Partial<Record<OptionLetter, string>> | null;
@@ -153,12 +156,12 @@ export default function BreakdownPage({ params }: { params: Promise<{ id: string
           ? 'border-amber-200 bg-amber-50 text-amber-800'
           : 'border-slate-200 bg-slate-50 text-slate-700'
       }`}>
-        Recognized A–D answers: <strong>{answerSummary.answered} / {answerSummary.total}</strong>
+        Recognized answers: <strong>{answerSummary.answered} / {answerSummary.total}</strong>
         {answerSummary.unanswered > 0 && <> · {answerSummary.unanswered} unanswered</>}
         {answerSummary.unrecognized > 0 && <> · {answerSummary.unrecognized} saved in an older/unrecognized format</>}
         {answerSummary.orphaned > 0 && <> · {answerSummary.orphaned} saved answer(s) do not match this attempt&apos;s questions</>}
         {answerSummary.unrecognized > 0 && (
-          <div className="mt-1">This attempt contains legacy response values. The current letter-based grader will not alter this result; an administrator must verify it using the original attempt data.</div>
+          <div className="mt-1">This attempt contains legacy response values. The current grader will not alter this result; an administrator must verify it using the original attempt data.</div>
         )}
         {answerSummary.answered === 0 && answerSummary.unrecognized === 0 && (
           <div className="mt-1">No recognizable answers are linked to this attempt. A regrade cannot recover choices that were never saved.</div>
@@ -194,37 +197,62 @@ export default function BreakdownPage({ params }: { params: Promise<{ id: string
               <div className="text-slate-800 mb-3">{item.questionText}</div>
               {item.answerStatus === 'unrecognized' && (
                 <p className="text-xs text-amber-700 mb-3">
-                  A saved response exists, but its legacy format cannot be safely matched to A–D.
+                  A saved response exists, but its legacy format cannot be safely identified.
                 </p>
               )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                {(['A', 'B', 'C', 'D'] as const).map((letter) => {
-                  const isStudent = item.studentAnswer === letter;
-                  const isCorrect = item.correctAnswer === letter;
-                  const optionText = item.options?.[letter] ?? '(option unavailable)';
-                  return (
-                    <div
-                      key={letter}
-                      className={`p-2 rounded text-left border ${
-                        isCorrect
-                          ? 'bg-green-50 border-green-200 text-green-800'
-                          : isStudent
-                            ? 'bg-red-50 border-red-200 text-red-800'
-                            : 'bg-slate-50 border-slate-200 text-slate-700'
-                      }`}
-                    >
-                      <span className="font-mono font-bold mr-1">{letter}</span>
-                      {optionText}
-                      {isCorrect && <span className="ml-2 text-green-600 text-xs">✓ correct</span>}
-                      {isStudent && (
-                        <span className={`ml-2 text-xs ${isCorrect ? 'text-green-700' : 'text-red-600'}`}>
-                          student answer
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              {item.questionType === 'german' ? (
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm">
+                  <div className="text-slate-700">
+                    <span className="font-semibold">Student answer:</span>{' '}
+                    {item.studentAnswer || 'No answer'}
+                  </div>
+                  <div className="mt-2 text-green-800">
+                    {item.acceptedAnswers.length > 0 ? (
+                      <>
+                        <span className="font-semibold">Correct answer:</span>{' '}
+                        {item.acceptedAnswers[0]}
+                        {item.acceptedAnswers.length > 1 && (
+                          <div className="mt-1 text-xs text-slate-600">
+                            Also accepted: {item.acceptedAnswers.slice(1).join(', ')}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <><span className="font-semibold">Correct answer:</span>{' '}
+                        {item.correctAnswer || '—'}</>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                  {(['A', 'B', 'C', 'D'] as const).map((letter) => {
+                    const isStudent = item.studentAnswer === letter;
+                    const isCorrect = item.correctAnswer === letter;
+                    const optionText = item.options?.[letter] ?? '(option unavailable)';
+                    return (
+                      <div
+                        key={letter}
+                        className={`p-2 rounded text-left border ${
+                          isCorrect
+                            ? 'bg-green-50 border-green-200 text-green-800'
+                            : isStudent
+                              ? 'bg-red-50 border-red-200 text-red-800'
+                              : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <span className="font-mono font-bold mr-1">{letter}</span>
+                        {optionText}
+                        {isCorrect && <span className="ml-2 text-green-600 text-xs">✓ correct</span>}
+                        {isStudent && (
+                          <span className={`ml-2 text-xs ${isCorrect ? 'text-green-700' : 'text-red-600'}`}>
+                            student answer
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ))}
         </div>

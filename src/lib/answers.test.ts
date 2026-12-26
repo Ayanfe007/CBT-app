@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyStoredAnswer, getAnswerLetter, normalizeStoredAnswers } from './answers';
+import { classifyStoredAnswer, getAnswerLetter, normalizeStoredAnswer, normalizeStoredAnswers } from './answers';
 
 describe('stored answer compatibility', () => {
   it('reads a legacy flat letter value', () => {
@@ -32,5 +32,22 @@ describe('stored answer compatibility', () => {
       q1: { letter: 'A', seq: 0 },
       q2: { letter: 'C', seq: 9 },
     });
+  });
+
+  it('reads explicit German text answers without changing MCQ compatibility', () => {
+    expect(normalizeStoredAnswers({
+      g1: { text: ' CPU ', seq: 4 },
+      g2: 'Central Processing Unit',
+      m1: 'D',
+    }, { g1: 'german', g2: 'german', m1: 'mcq' })).toEqual({
+      g1: { text: 'CPU', seq: 4 },
+      g2: { text: 'Central Processing Unit', seq: 0 },
+      m1: { letter: 'D', seq: 0 },
+    });
+    expect(classifyStoredAnswer({ text: 'CPU', seq: 4 }, 'german')).toBe('text');
+    expect(classifyStoredAnswer('legacy-option-token')).toBe('unrecognized');
+    expect(normalizeStoredAnswer({ text: 'D', seq: 1 }, 'mcq')).toBeNull();
+    expect(normalizeStoredAnswer({ letter: 'A', seq: 2 }, 'german')).toEqual({ text: 'A', seq: 2 });
+    expect(normalizeStoredAnswer({ text: '', letter: 'A', seq: 3 }, 'german')).toBeNull();
   });
 });

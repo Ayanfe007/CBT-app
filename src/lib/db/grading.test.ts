@@ -147,6 +147,47 @@ describe('gradeSession', () => {
     expect(result?.score).toBe(0);
   });
 
+  it('accepts a normalized German answer variant and saves its review snapshot', async () => {
+    mockGetSession.mockImplementation(() =>
+      mockSessionFn('s1', {
+        question_order: ['g1'],
+        answers: { g1: { text: ' central   processing unit ', seq: 1 } },
+      })
+    );
+    setQuestionsData([{
+      id: 'g1',
+      question_type: 'german',
+      question_text: 'The brain is called ______',
+      correct_option: 'CPU | Central Processing Unit',
+    }]);
+
+    const result = await gradeSession('s1', 'manual');
+    expect(result?.score).toBe(1);
+    expect(result?.reviewJson[0]).toMatchObject({
+      question_type: 'german',
+      student_answer: 'central   processing unit',
+      answer_status: 'correct',
+    });
+  });
+
+  it('does not score an unlisted German answer', async () => {
+    mockGetSession.mockImplementation(() =>
+      mockSessionFn('s1', {
+        question_order: ['g1'],
+        answers: { g1: { text: 'Central Processing', seq: 1 } },
+      })
+    );
+    setQuestionsData([{
+      id: 'g1',
+      question_type: 'german',
+      correct_option: 'CPU | Central Processing Unit',
+    }]);
+
+    const result = await gradeSession('s1', 'manual');
+    expect(result?.score).toBe(0);
+    expect(result?.reviewJson[0].answer_status).toBe('incorrect');
+  });
+
   it('exactly 10 correct and 20 wrong out of 30 gives 33.33%', async () => {
     const questionIds = Array.from({ length: 30 }, (_, i) => `q${i}`);
     const answers: Record<string, { letter: string; seq: number }> = {};

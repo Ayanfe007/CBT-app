@@ -4,10 +4,12 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
 import { markAbandoned } from '@/lib/db/sessions';
 import { normalizeStoredAnswers } from '@/lib/answers';
+import { normalizeQuestionType } from '@/lib/question-answers';
 
 interface QuestionOut {
   id: string;
   question_text: string;
+  question_type: 'mcq' | 'german';
   options: { A: string; B: string; C: string; D: string };
 }
 
@@ -92,7 +94,7 @@ export async function GET(req: Request) {
     const questionOrder = (session.question_order as string[]) ?? [];
     const { data: questions } = await supabaseAdmin
       .from('questions')
-      .select('id, question_text, option_a, option_b, option_c, option_d')
+      .select('id, question_type, question_text, option_a, option_b, option_c, option_d')
       .in('id', questionOrder)
       .order('created_at');
 
@@ -105,6 +107,7 @@ export async function GET(req: Request) {
       return {
         id: q.id,
         question_text: q.question_text,
+        question_type: normalizeQuestionType(q.question_type),
         options: {
           A: q.option_a ?? '',
           B: q.option_b ?? '',
@@ -114,12 +117,23 @@ export async function GET(req: Request) {
       };
     }).filter(Boolean) as QuestionOut[];
 
-    // Return a flat letter map whether persisted answers are current objects or legacy strings.
-    const normalizedAnswers = normalizeStoredAnswers(session.answers);
-    const answers: Record<string, string> = {};
+    // Keep MCQ values as flat letters and return German text explicitly. No
+    // correct_option or accepted answer is included in this student payload.
+    const questionTypes = Object.fromEntries(
+      (questions as any[] | null)?.map((q) => [
+        q.id,
+        normalizeQuestionType(q.question_type),
+      ]) ?? [],
+    );
+    const normalizedAnswers = normalizeStoredAnswers(session.answers, questionTypes);
+    const answers: Record<string, string | { text: string; seq: number }> = {};
     const answerSeqs: Record<string, number> = {};
     Object.entries(normalizedAnswers).forEach(([qId, answer]) => {
-      answers[qId] = answer.letter;
+      if (questionTypes[qId] === 'german' && answer.text !== undefined) {
+        answers[qId] = { text: answer.text, seq: answer.seq };
+      } else if (answer.letter) {
+        answers[qId] = answer.letter;
+      }
       answerSeqs[qId] = answer.seq;
     });
 

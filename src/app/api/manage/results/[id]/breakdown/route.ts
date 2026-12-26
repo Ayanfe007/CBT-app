@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { classifyStoredAnswer, normalizeStoredAnswers } from '@/lib/answers';
+import { normalizeStoredAnswers } from '@/lib/answers';
+import { normalizeQuestionType } from '@/lib/question-answers';
+import {
+  buildReviewSnapshot,
+  isReviewSnapshot,
+  type ReviewSnapshot,
+} from '@/lib/review';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,7 +46,7 @@ export async function GET(
 
     const { data: questions, error: questionsErr } = await supabaseAdmin
       .from('questions')
-      .select('id, question_text, option_a, option_b, option_c, option_d, correct_option')
+      .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
       .eq('course_id', result.course_id);
 
     if (questionsErr) throw questionsErr;
@@ -50,40 +56,30 @@ export async function GET(
       session.answers && typeof session.answers === 'object' && !Array.isArray(session.answers)
         ? session.answers as Record<string, unknown>
         : {};
-    const answers = normalizeStoredAnswers(rawAnswerMap);
-    const qMap = new Map((questions ?? []).map((q) => [q.id, q]));
+    const questionTypes = Object.fromEntries(
+      (questions ?? []).map((question) => [
+        question.id,
+        normalizeQuestionType(question.question_type),
+      ]),
+    );
+    const answers = normalizeStoredAnswers(rawAnswerMap, questionTypes);
 
-    const breakdown = questionOrder.flatMap((qId: string, idx: number) => {
-      const q = qMap.get(qId);
-      if (!q) return [];
+    const snapshot: ReviewSnapshot = isReviewSnapshot(result.review_json)
+      ? result.review_json
+      : buildReviewSnapshot(questionOrder, questions, answers, rawAnswerMap);
 
-      const studentAnswer = answers[qId]?.letter ?? null;
-      const correctAnswer = q.correct_option ?? null;
-      const rawKind = classifyStoredAnswer(rawAnswerMap[qId]);
-      const answerStatus = rawKind === 'unrecognized'
-        ? 'unrecognized'
-        : rawKind === 'missing'
-          ? 'unanswered'
-          : studentAnswer === correctAnswer
-            ? 'correct'
-            : 'incorrect';
-
-      return [{
-        questionNumber: idx + 1,
-        questionText: q.question_text ?? '',
-        studentAnswer,
-        correctAnswer,
-        answerStatus,
-        isCorrect: answerStatus === 'correct',
-        // Always show choices as entered: A-D map directly to option_a-option_d.
-        options: {
-          A: q.option_a ?? '',
-          B: q.option_b ?? '',
-          C: q.option_c ?? '',
-          D: q.option_d ?? '',
-        },
-      }];
-    });
+    const breakdown = snapshot.map((item) => ({
+      questionId: item.question_id,
+      questionNumber: item.question_number,
+      questionType: item.question_type,
+      questionText: item.question_text,
+      studentAnswer: item.student_answer,
+      correctAnswer: item.correct_answer,
+      acceptedAnswers: item.accepted_answers,
+      answerStatus: item.answer_status,
+      isCorrect: item.is_correct,
+      options: item.options,
+    }));
 
     const questionIdSet = new Set(questionOrder);
     const savedAnswerKeys = Object.keys(rawAnswerMap);

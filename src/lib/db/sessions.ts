@@ -1,5 +1,10 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { normalizeStoredAnswers, type OptionLetter } from '@/lib/answers';
+import {
+  normalizeStoredAnswer,
+  normalizeStoredAnswers,
+  type StoredAnswer,
+} from '@/lib/answers';
+import { normalizeQuestionType, type QuestionType } from '@/lib/question-answers';
 
 export interface TestSession {
   id: string;
@@ -13,7 +18,7 @@ export interface TestSession {
   selected_duration_minutes: number | null;
   selected_question_count: number | null;
   question_order: string[];
-  answers: Record<string, { letter: string; seq: number } | string>;
+  answers: Record<string, StoredAnswer | string>;
   started_at: string | null;
   ends_at: string | null;
   submitted_at: string | null;
@@ -70,27 +75,68 @@ export async function getSession(sessionId: string): Promise<TestSession | null>
 
 export async function saveAnswers(input: {
   sessionId: string;
-  answers: Record<string, { letter: OptionLetter; seq: number }>;
+  studentId: string;
+  answers: Record<string, StoredAnswer | string>;
   clientSeq: number;
 }) {
   const session = await getSession(input.sessionId);
   if (!session) throw new Error('Session not found');
+  if (session.student_id !== input.studentId) throw new Error('Not your session.');
   if (session.submitted_at) {
     return { accepted: 0, lastClientSeq: session.last_client_seq ?? 0 };
   }
 
-  const existing = normalizeStoredAnswers(session.answers);
+  const { data: questionRows, error: questionsError } = await supabaseAdmin
+    .from('questions')
+    .select('id, question_type')
+    .eq('course_id', session.course_id);
+  if (questionsError) throw questionsError;
+
+  const questionTypes: Record<string, QuestionType> = Object.fromEntries(
+    (questionRows ?? []).map((question) => [
+      question.id,
+      normalizeQuestionType(question.question_type),
+    ]),
+  );
+  const existing = normalizeStoredAnswers(session.answers, questionTypes);
 
   let maxSeq = session.last_client_seq ?? 0;
   let changed = false;
 
-  for (const [qId, entry] of Object.entries(input.answers)) {
+  for (const [qId, rawAnswer] of Object.entries(input.answers)) {
+    const entrySeq = rawAnswer && typeof rawAnswer === 'object' ? rawAnswer.seq : 0;
+    if (entrySeq > maxSeq) maxSeq = entrySeq;
+
+    const questionType = questionTypes[qId] ?? 'mcq';
+    const isBlankText =
+      rawAnswer && typeof rawAnswer === 'object' &&
+      typeof rawAnswer.text === 'string' && rawAnswer.text.trim().length === 0;
+
+    // An explicitly cleared German response removes the previous saved value.
+    if (questionType === 'german' && isBlankText) {
+      const current = existing[qId];
+      if (current && entrySeq >= current.seq) {
+        delete existing[qId];
+        changed = true;
+      }
+      continue;
+    }
+
+    if (
+      questionType === 'mcq' &&
+      rawAnswer && typeof rawAnswer === 'object' &&
+      typeof rawAnswer.text === 'string'
+    ) {
+      throw new Error('Invalid answer.');
+    }
+    const answer = normalizeStoredAnswer(rawAnswer, questionType);
+    if (!answer) throw new Error('Invalid answer.');
+
     const cur = existing[qId];
-    if (!cur || entry.seq > cur.seq) {
-      existing[qId] = entry;
+    if (!cur || entrySeq > cur.seq) {
+      existing[qId] = answer;
       changed = true;
     }
-    if (entry.seq > maxSeq) maxSeq = entry.seq;
   }
 
   if (input.clientSeq > maxSeq) maxSeq = input.clientSeq;

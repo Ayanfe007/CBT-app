@@ -10,6 +10,7 @@ interface Question {
   id: string;
   course_id: string;
   question_text: string;
+  question_type?: 'mcq' | 'german';
   option_a: string;
   option_b: string;
   option_c: string;
@@ -235,11 +236,12 @@ export default function QuestionsPage() {
         body: JSON.stringify({
           course_id: selectedCourseId,
           questions: parseValid.map((question) => ({
+            question_type: question.question_type ?? 'mcq',
             question_text: question.question_text,
-            option_a: question.option_a,
-            option_b: question.option_b,
-            option_c: question.option_c,
-            option_d: question.option_d,
+            option_a: question.option_a ?? '',
+            option_b: question.option_b ?? '',
+            option_c: question.option_c ?? '',
+            option_d: question.option_d ?? '',
             correct_option: question.correct_option,
           })),
         }),
@@ -402,7 +404,12 @@ export default function QuestionsPage() {
                         disabled={submitting}
                       />
                     </td>
-                    <td className="p-3 border border-slate-200 text-sm">{q.question_text}</td>
+                    <td className="p-3 border border-slate-200 text-sm">
+                      {q.question_type === 'german' && (
+                        <span className="mr-2 rounded bg-purple-100 px-2 py-0.5 text-xs font-semibold text-purple-700">German</span>
+                      )}
+                      {q.question_text}
+                    </td>
                     <td className="p-3 border border-slate-200 text-sm">{q.option_a}</td>
                     <td className="p-3 border border-slate-200 text-sm">{q.option_b}</td>
                     <td className="p-3 border border-slate-200 text-sm">{q.option_c}</td>
@@ -444,12 +451,15 @@ export default function QuestionsPage() {
         {error && <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
         <p className="text-sm text-slate-600 mb-4">
           Upload one Word document (.docx) or a text-based PDF, or paste question text below. Scanned PDFs need OCR before they can be used.
-          Questions should use this format:<br />
+          Questions use one of these formats:<br />
           <span className="font-mono text-xs">
             1. What is 15 - 7? a. 5 b. 6 c. 7 d. 8 [Ans: D]
           </span><br />
+          <span className="font-mono text-xs">
+            The brain of the computer is called ______ [Ans: CPU | Central Processing Unit]
+          </span><br />
           <span className="font-mono text-xs text-slate-500">
-            Each question needs a number, question text, options A-D, and [Ans: X] with the correct option letter.
+            MCQ needs a number, question text, options A-D, and [Ans: X] with the correct letter. German fill-in needs a ______ gap and [Ans: answer | accepted variant].
           </span>
         </p>
         <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
@@ -498,9 +508,15 @@ export default function QuestionsPage() {
                   {parseValid.map((q: any, i: number) => (
                     <div key={i} className="mb-2 border-b border-green-100 pb-2">
                       <div className="text-green-800 font-semibold">{q.question_text}</div>
-                      <div className="text-xs text-slate-600">
-                        A: {q.option_a} | B: {q.option_b} | C: {q.option_c} | D: {q.option_d} → Ans: {q.correct_option}
-                      </div>
+                      {q.question_type === 'german' ? (
+                        <div className="text-xs text-slate-600">
+                          Type: German · Accepted answers: {q.correct_option}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-600">
+                          A: {q.option_a} | B: {q.option_b} | C: {q.option_c} | D: {q.option_d} → Ans: {q.correct_option}
+                        </div>
+                      )}
                     </div>
                   ))}
                   {parseValid.length === 0 && <span className="text-slate-400">None</span>}

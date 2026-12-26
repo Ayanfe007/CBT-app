@@ -1,17 +1,7 @@
-import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyAdminSession } from '@/lib/auth/verify';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-
-const questionSchema = z.object({
-  course_id: z.string().uuid(),
-  question_text: z.string().min(1),
-  option_a: z.string().min(1),
-  option_b: z.string().min(1),
-  option_c: z.string().min(1),
-  option_d: z.string().min(1),
-  correct_option: z.enum(['A', 'B', 'C', 'D']),
-});
+import { questionCreateSchema } from '@/lib/question-validation';
 
 export const runtime = 'nodejs';
 
@@ -32,13 +22,33 @@ export async function POST(req: Request) {
   if (!(await verifyAdminSession())) {
     return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
   }
-  const parsed = questionSchema.safeParse(await req.json());
-  if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid input.' }, { status: 400 });
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
+  const parsed = questionCreateSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({
+      error: 'Invalid question. MCQ questions need A-D options and a correct letter; German questions need a ______ gap and an answer.',
+      issues: parsed.error.issues,
+    }, { status: 400 });
+  }
+
+  const question = parsed.data;
   const { data, error } = await supabaseAdmin
     .from('questions')
-    .insert(parsed.data)
+    .insert({
+      course_id: question.course_id,
+      question_type: question.question_type,
+      question_text: question.question_text,
+      option_a: question.option_a || null,
+      option_b: question.option_b || null,
+      option_c: question.option_c || null,
+      option_d: question.option_d || null,
+      correct_option: question.correct_option,
+    })
     .select()
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });

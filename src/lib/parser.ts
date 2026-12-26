@@ -1,24 +1,41 @@
 /**
  * Pure text parser: messy pasted questions -> structured questions.
  *
- * Supported:
- *   - Question numbering: "1.", "1)", "Q1.", "Q1:"
- *   - Option markers (case-insensitive): "a.", "a)", "(a)", "A:"
- *     (on the same line as the question or on separate lines)
- *   - Answer tags: "[Ans: A]", "Ans: A", "Answer: B", "(Answer - C)", "Correct: D"
+ * Supported question types:
+ *   - MCQ (multiple choice):
+ *       "1. What is fish? a. Meat b. Goat c. Aquatic animal d. Bird [Ans: C]"
+ *     Options may be on the same line or on separate lines; the correct answer
+ *     is a letter A-D.
+ *   - German (fill-in-the-gap):
+ *       "2. The brain of the computer is called ______ [Ans: CPU | Central Processing Unit]"
+ *     The question contains a gap marker (two or more underscores). The answer
+ *     tag contains the primary answer followed by optional accepted variants,
+ *     separated by pipes.
+ *
+ * Question numbering ("1.", "1)", "Q1.", "Q1:") is optional and stripped.
  *
  * Returns one entry per question block. Valid questions are shaped as
  * ParsedQuestion; invalid ones are ParseError with the original text and a
  * readable reason. Never throws.
  */
 
+import { getAcceptedAnswers, type QuestionType } from './question-answers';
+
+export { getAcceptedAnswers } from './question-answers';
+export type { QuestionType } from './question-answers';
+
 export interface ParsedQuestion {
+  question_type: QuestionType;
   question_text: string;
   option_a: string;
   option_b: string;
   option_c: string;
   option_d: string;
-  correct_option: 'A' | 'B' | 'C' | 'D';
+  /**
+   * For MCQ: the correct option letter (A-D). For German: the complete
+   * pipe-delimited answer specification, with the primary answer first.
+   */
+  correct_option: string;
 }
 
 export interface ParseError {
@@ -31,16 +48,23 @@ export type ParseResult = ParsedQuestion | ParseError;
 export function isParsedQuestion(
   r: ParseResult,
 ): r is ParsedQuestion {
-  return (r as ParsedQuestion).question_text !== undefined;
+  return (r as ParsedQuestion).question_text !== undefined
+    && (r as ParsedQuestion).question_type !== undefined;
 }
 
-const ANSWER_TAGS: RegExp[] = [
-  /\[\s*Ans\s*:\s*([A-D])\s*\]/i,
-  /\bAns\s*:\s*([A-D])\b/i,
-  /\bAnswer\s*:\s*([A-D])\b/i,
-  /\(\s*Answer\s*[-:]\s*([A-D])\s*\)/i,
-  /\bCorrect\s*:\s*([A-D])\b/i,
+/** Bracketed tag capturing the full inner content: [Ans: C] or [Ans: CPU | ...]. */
+const BRACKET_ANSWER_TAG = /\[\s*Ans\s*:\s*([^\[\]]*?)\s*\]/i;
+
+/** Plain MCQ answer tags (letter only): Ans: A, Answer: B, (Answer - C), Correct: D. */
+const PLAIN_ANSWER_TAGS: RegExp[] = [
+  /\bAns\s*:\s*([A-Da-d])\b/i,
+  /\bAnswer\s*:\s*([A-Da-d])\b/i,
+  /\(\s*Answer\s*[-:]\s*([A-Da-d])\s*\)/i,
+  /\bCorrect\s*:\s*([A-Da-d])\b/i,
 ];
+
+/** A gap marker in a German (fill-in-the-gap) question. */
+const GERMAN_BLANK = /_{2,}/;
 
 /** Matches a question prefix followed by text, so a bare numeric continuation like "975)" is not a new question. */
 const QUESTION_START = /^\s*(?:\d+[\.\)]|Q\d+[\.:])\s*(?=\S)/;
@@ -71,18 +95,25 @@ function splitIntoBlocks(raw: string): string[] {
 
 function extractAnswerTag(text: string): {
   textWithoutTag: string;
-  correct_option: 'A' | 'B' | 'C' | 'D' | null;
+  raw: string | null;
 } {
-  for (const re of ANSWER_TAGS) {
+  const bracket = text.match(BRACKET_ANSWER_TAG);
+  if (bracket) {
+    return {
+      textWithoutTag: text.replace(BRACKET_ANSWER_TAG, ' ').trim(),
+      raw: bracket[1].trim(),
+    };
+  }
+  for (const re of PLAIN_ANSWER_TAGS) {
     const m = text.match(re);
     if (m) {
       return {
         textWithoutTag: text.replace(re, ' ').trim(),
-        correct_option: m[1].toUpperCase() as 'A' | 'B' | 'C' | 'D',
+        raw: m[1].toUpperCase(),
       };
     }
   }
-  return { textWithoutTag: text, correct_option: null };
+  return { textWithoutTag: text, raw: null };
 }
 
 function parseSeparateLineOptions(
@@ -163,12 +194,48 @@ function parseInlineOptions(text: string): {
   return { question: text.slice(0, ordered[0].idx).trim(), options };
 }
 
+function parseGermanBlock(
+  originalText: string,
+  questionText: string,
+  raw: string | null,
+): ParseResult {
+  if (raw === null) {
+    return {
+      originalText,
+      reason: 'missing answer tag (e.g. [Ans: answer | accepted variant])',
+    };
+  }
+  const acceptedAnswers = getAcceptedAnswers(raw);
+  if (acceptedAnswers.length === 0) {
+    return {
+      originalText,
+      reason: 'missing answer in [Ans: ...] (e.g. [Ans: answer | accepted variant])',
+    };
+  }
+
+  // Keep the complete specification so the primary answer and accepted
+  // variants survive the save round trip in the existing text column.
+  return {
+    question_type: 'german',
+    question_text: questionText,
+    option_a: '',
+    option_b: '',
+    option_c: '',
+    option_d: '',
+    correct_option: acceptedAnswers.join(' | '),
+  };
+}
+
+function isMcqAnswer(raw: string | null): raw is string {
+  return raw !== null && /^[A-D]$/i.test(raw);
+}
+
 export function parseBlock(block: string): ParseResult {
   const originalText = block.trim();
   let text = originalText;
 
   // 1. Extract answer tag.
-  const { textWithoutTag, correct_option } = extractAnswerTag(text);
+  const { textWithoutTag, raw } = extractAnswerTag(text);
   text = textWithoutTag;
 
   // 2. Strip question-number prefix from the first line.
@@ -176,36 +243,47 @@ export function parseBlock(block: string): ParseResult {
   lines[0] = lines[0].replace(QUESTION_START, '');
   text = lines.join('\n');
 
-  // 3. Try separate-line options first.
+  // 3. German (fill-in-the-gap): a gap marker in the question text.
+  if (GERMAN_BLANK.test(text)) {
+    return parseGermanBlock(originalText, text, raw);
+  }
+
+  const correctOption = raw?.toUpperCase() ?? null;
+
+  // 4. MCQ: try separate-line options first.
   const separate = parseSeparateLineOptions(text.split(/\r?\n/));
-  if (separate && correct_option) {
+  if (separate && isMcqAnswer(correctOption)) {
     return {
+      question_type: 'mcq',
       question_text: separate.questionLines.join(' ').trim(),
       option_a: separate.options.A!,
       option_b: separate.options.B!,
       option_c: separate.options.C!,
       option_d: separate.options.D!,
-      correct_option,
+      correct_option: correctOption,
     };
   }
 
-  // 4. Try inline options.
+  // 5. MCQ: try inline options.
   const inline = parseInlineOptions(text);
-  if (inline && correct_option) {
+  if (inline && isMcqAnswer(correctOption)) {
     return {
+      question_type: 'mcq',
       question_text: inline.question,
       option_a: inline.options.A!,
       option_b: inline.options.B!,
       option_c: inline.options.C!,
       option_d: inline.options.D!,
-      correct_option,
+      correct_option: correctOption,
     };
   }
 
-  // 5. Validation errors (readable, never throw).
+  // 6. Validation errors (readable, never throw).
   const reasons: string[] = [];
-  if (!correct_option) {
+  if (!raw) {
     reasons.push('missing answer tag (e.g. [Ans: A], Ans: A, Answer: B, Correct: D)');
+  } else if (!isMcqAnswer(raw)) {
+    reasons.push('MCQ answer must be a letter A-D');
   }
   const markerRe = /([a-dA-D])[\.\):]|\(([a-dA-D])\)/gi;
   const foundLetters = new Set<string>();

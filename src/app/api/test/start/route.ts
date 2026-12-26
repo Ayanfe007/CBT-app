@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createSession } from '@/lib/db/sessions';
 import { shuffle } from '@/lib/shuffle';
 import { finalizeExpiredSessions } from '@/lib/db/grading';
+import { normalizeQuestionType } from '@/lib/question-answers';
 import { startTestSchema } from '@/lib/validators';
 import {
   getAcademicLevelFromCourseCode,
@@ -163,6 +164,7 @@ export async function POST(req: Request) {
 
     const questions: Array<{
       id: string;
+      question_type: string | null;
       question_text: string;
       option_a: string | null;
       option_b: string | null;
@@ -173,7 +175,7 @@ export async function POST(req: Request) {
     for (let offset = 0; ; offset += questionPageSize) {
       const { data: questionPage, error: questionsError } = await supabaseAdmin
         .from('questions')
-        .select('id, question_text, option_a, option_b, option_c, option_d')
+        .select('id, question_type, question_text, option_a, option_b, option_c, option_d')
         .eq('course_id', selection.courseId)
         .order('id', { ascending: true })
         .range(offset, offset + questionPageSize - 1);
@@ -253,6 +255,7 @@ export async function POST(req: Request) {
       return {
         id: question.id,
         question_text: question.question_text,
+        question_type: normalizeQuestionType(question.question_type),
         options: {
           A: question.option_a ?? '',
           B: question.option_b ?? '',

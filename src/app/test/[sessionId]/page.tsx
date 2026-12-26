@@ -20,11 +20,42 @@ import {
 } from '@/lib/timer-warning';
 
 type OptionLetter = 'A' | 'B' | 'C' | 'D';
+type AnswerValue = string | { text: string; seq: number };
+type StoredClientAnswer = { letter?: OptionLetter; text?: string; seq: number };
 
 interface Question {
   id: string;
   question_text: string;
+  question_type?: 'mcq' | 'german';
   options: Record<OptionLetter, string>;
+}
+
+function getAnswerText(value: AnswerValue | undefined): string {
+  if (typeof value === 'string') return value;
+  return value?.text ?? '';
+}
+
+function hasAnswer(value: AnswerValue | undefined): boolean {
+  return getAnswerText(value).trim().length > 0;
+}
+
+function toStoredClientAnswer(
+  value: AnswerValue,
+  seq: number,
+  questionType?: Question['question_type'],
+): StoredClientAnswer {
+  if (questionType === 'german') {
+    return { text: typeof value === 'string' ? value : value.text, seq };
+  }
+  const letter = typeof value === 'string' ? value : value.text;
+  if (!/^[A-D]$/.test(letter)) return { text: letter, seq };
+  return { letter: letter as OptionLetter, seq };
+}
+
+function fromPendingAnswer(answer: PendingAnswer): AnswerValue {
+  return answer.text !== undefined
+    ? { text: answer.text, seq: answer.seq }
+    : answer.letter ?? '';
 }
 
 interface SessionResponse {
@@ -41,7 +72,7 @@ interface SessionResponse {
   questions: Question[];
   questionOrder: string[];
   submittedAt: string | null;
-  answers: Record<string, string>;
+  answers: Record<string, AnswerValue>;
   answerSeqs?: Record<string, number>;
   lastClientSeq?: number;
   pausedSeconds: number;
@@ -73,7 +104,7 @@ export default function TestPage() {
   const [loadError, setLoadError] = useState('');
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [timeRemaining, setTimeRemaining] = useState(0);
   const [assessmentTitle, setAssessmentTitle] = useState('');
   const [runMode, setRunMode] = useState<SessionResponse['runMode']>(null);
@@ -85,7 +116,8 @@ export default function TestPage() {
 
   const serverEndsAtRef = useRef<string | null>(null);
   const offsetRef = useRef(0);
-  const answersRef = useRef<Record<string, string>>({});
+  const answersRef = useRef<Record<string, AnswerValue>>({});
+  const questionTypesRef = useRef<Record<string, 'mcq' | 'german'>>({});
   const answerSeqRef = useRef<Record<string, number>>({});
   const sequenceRef = useRef(0);
   const isPausedRef = useRef(false);
@@ -136,9 +168,10 @@ export default function TestPage() {
         if (cached) {
           setQuestions(cached.questions);
           const pending = await getPendingAnswers(sessionId);
-          const restoredAnswers = Object.fromEntries(
-            pending.map((p) => [p.questionId, p.letter])
-          );
+          const restoredAnswers: Record<string, AnswerValue> = {};
+          pending.forEach((answer) => {
+            restoredAnswers[answer.questionId] = fromPendingAnswer(answer);
+          });
           answersRef.current = restoredAnswers;
           answerSeqRef.current = Object.fromEntries(
             pending.map((p) => [p.questionId, p.seq])
@@ -174,7 +207,8 @@ export default function TestPage() {
       if (serverData.status === 'finished' || serverData.submittedAt) {
         setStatus('finished');
         if (serverData.resultId) {
-          router.replace(`/result/${serverData.resultId}`);
+          // The result route is keyed by the test session, not the result row ID.
+          router.replace(`/result/${serverData.sessionId}`);
         } else if (serverData.submitType === 'abandoned') {
           router.push('/dashboard');
         } else {
@@ -200,6 +234,12 @@ export default function TestPage() {
         ...Object.values(answerSeqRef.current),
       );
       loadedRef.current = true;
+      questionTypesRef.current = Object.fromEntries(
+        serverData.questions.map((question) => [
+          question.id,
+          question.question_type ?? 'mcq',
+        ]),
+      );
       setQuestions(serverData.questions);
       setAnswers(loadedAnswers);
       serverEndsAtRef.current = serverData.endsAt ?? null;
@@ -340,19 +380,30 @@ export default function TestPage() {
     pendingDirtyRef.current = false;
     const task = (async () => {
       const pending = await getPendingAnswers(sessionId);
-      const latestByQuestion: Record<string, { letter: string; seq: number }> = {};
-      pending.forEach((p) => {
-        const cur = latestByQuestion[p.questionId];
-        if (!cur || p.seq > cur.seq) {
-          latestByQuestion[p.questionId] = { letter: p.letter, seq: p.seq };
+      const latestByQuestion: Record<string, StoredClientAnswer> = {};
+      pending.forEach((answer) => {
+        const cur = latestByQuestion[answer.questionId];
+        if (!cur || answer.seq > cur.seq) {
+          latestByQuestion[answer.questionId] = {
+            ...toStoredClientAnswer(
+              fromPendingAnswer(answer),
+              answer.seq,
+              questionTypesRef.current[answer.questionId],
+            ),
+            seq: answer.seq,
+          };
         }
       });
 
-      Object.entries(answersRef.current).forEach(([qId, letter]) => {
+      Object.entries(answersRef.current).forEach(([qId, value]) => {
         const answerSeq = answerSeqRef.current[qId] ?? sequenceRef.current;
         const current = latestByQuestion[qId];
         if (!current || answerSeq > current.seq) {
-          latestByQuestion[qId] = { letter, seq: answerSeq };
+          latestByQuestion[qId] = toStoredClientAnswer(
+            value,
+            answerSeq,
+            questionTypesRef.current[qId],
+          );
         }
       });
 
@@ -419,6 +470,35 @@ export default function TestPage() {
     markDirty();
   }
 
+  function enterText(text: string) {
+    if (isPausedRef.current || status === 'submitting' || status === 'submitted') return;
+    const question = questions[currentIndex];
+    if (!question || question.question_type !== 'german') return;
+
+    const qId = question.id;
+    sequenceRef.current += 1;
+    const answerSeq = sequenceRef.current;
+    const nextAnswers = {
+      ...answersRef.current,
+      [qId]: { text, seq: answerSeq },
+    };
+    answersRef.current = nextAnswers;
+    setAnswers(nextAnswers);
+    answerSeqRef.current = { ...answerSeqRef.current, [qId]: answerSeq };
+
+    if (!isOfflineDisabled()) {
+      void savePendingAnswer({
+        id: `${sessionId}:${qId}`,
+        sessionId,
+        questionId: qId,
+        text,
+        seq: answerSeq,
+        ts: Date.now(),
+      });
+    }
+    markDirty();
+  }
+
   async function autoSubmit() {
     if (!loadedRef.current) return;
     setStatus('submitting');
@@ -428,7 +508,7 @@ export default function TestPage() {
 
   async function handleManualSubmit() {
     if (status === 'submitting' || status === 'submitted') return;
-    const unanswered = questions.filter((q) => !answersRef.current[q.id]).length;
+    const unanswered = questions.filter((q) => !hasAnswer(answersRef.current[q.id])).length;
     if (unanswered > 0) {
       if (
         !window.confirm(
@@ -462,13 +542,13 @@ export default function TestPage() {
     setIsSubmitting(true);
     const submitDeadline = Date.now() + SUBMIT_TIMEOUT_MS;
 
-    const flatAnswers: Record<string, string> = { ...answersRef.current };
+    const flatAnswers: Record<string, AnswerValue> = { ...answersRef.current };
     if (!isOfflineDisabled()) {
       const pending = await getPendingAnswers(sessionId);
       pending.forEach((answer) => {
         const knownSeq = answerSeqRef.current[answer.questionId] ?? -1;
         if (answer.seq >= knownSeq) {
-          flatAnswers[answer.questionId] = answer.letter;
+          flatAnswers[answer.questionId] = fromPendingAnswer(answer);
           answerSeqRef.current[answer.questionId] = answer.seq;
         }
         sequenceRef.current = Math.max(sequenceRef.current, answer.seq);
@@ -572,15 +652,21 @@ export default function TestPage() {
   useEffect(() => {
     const onBeforeUnload = () => {
       if (isOfflineDisabled()) return;
-      Object.entries(answersRef.current).forEach(([qId, letter]) => {
+      Object.entries(answersRef.current).forEach(([qId, value]) => {
         sequenceRef.current += 1;
         const answerSeq = sequenceRef.current;
         answerSeqRef.current[qId] = answerSeq;
+        const pendingAnswer = toStoredClientAnswer(
+          value,
+          answerSeq,
+          questionTypesRef.current[qId],
+        );
         void savePendingAnswer({
           id: `${sessionId}:${qId}`,
           sessionId,
           questionId: qId,
-          letter,
+          ...(pendingAnswer.letter ? { letter: pendingAnswer.letter } : {}),
+          ...(pendingAnswer.text !== undefined ? { text: pendingAnswer.text } : {}),
           seq: answerSeq,
           ts: Date.now(),
         });
@@ -595,7 +681,7 @@ export default function TestPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isPaused || status === 'submitting' || status === 'submitted') return;
-      if (e.key >= '1' && e.key <= '4') {
+      if (questions[currentIndex]?.question_type !== 'german' && e.key >= '1' && e.key <= '4') {
         const idx = parseInt(e.key) - 1;
         const opt = ['A', 'B', 'C', 'D'][idx] as OptionLetter;
         selectOption(opt);
@@ -613,7 +699,7 @@ export default function TestPage() {
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [questions, isPaused, status]);
+  }, [questions, currentIndex, isPaused, status]);
 
   const mins = Math.floor(timeRemaining / 60);
   const secs = timeRemaining % 60;
@@ -723,7 +809,7 @@ export default function TestPage() {
   }
 
   const current = questions[currentIndex];
-  const isAnswered = !!current?.id && !!answers[current.id];
+  const isAnswered = !!current?.id && hasAnswer(answers[current.id]);
 
   return (
     <div className="min-h-screen bg-slate-50 p-4">
@@ -803,25 +889,49 @@ export default function TestPage() {
             {currentIndex + 1}.{' '}
             {current?.question_text || 'Loading question…'}
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {current &&
-              ['A', 'B', 'C', 'D'].map((letter) => {
-                const selected = answers[current.id] === letter;
-                return (
-                  <button
-                    key={letter}
-                    onClick={() => selectOption(letter as OptionLetter)}
-                    disabled={
-                      isPaused || status === 'submitting' || !current
-                    }
-                    className={optionClassName(selected)}
-                  >
-                    <span className="font-mono font-bold mr-2">{letter}</span>{' '}
-                    {current.options[letter as OptionLetter]}
-                  </button>
-                );
-              })}
-          </div>
+          {current?.question_type === 'german' ? (
+            <div>
+              <label
+                htmlFor={`german-answer-${current.id}`}
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Your answer
+              </label>
+              <textarea
+                id={`german-answer-${current.id}`}
+                rows={3}
+                maxLength={5_000}
+                value={getAnswerText(answers[current.id])}
+                onChange={(event) => enterText(event.target.value)}
+                disabled={isPaused || status === 'submitting'}
+                placeholder="Type the missing word or phrase"
+                className="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+              />
+              <p className="mt-2 text-xs text-slate-500">
+                Type the word or phrase that completes the gap.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {current &&
+                ['A', 'B', 'C', 'D'].map((letter) => {
+                  const selected = answers[current.id] === letter;
+                  return (
+                    <button
+                      key={letter}
+                      onClick={() => selectOption(letter as OptionLetter)}
+                      disabled={
+                        isPaused || status === 'submitting' || !current
+                      }
+                      className={optionClassName(selected)}
+                    >
+                      <span className="font-mono font-bold mr-2">{letter}</span>{' '}
+                      {current.options[letter as OptionLetter]}
+                    </button>
+                  );
+                })}
+            </div>
+          )}
         </div>
 
         <div className="mb-6">
@@ -830,7 +940,7 @@ export default function TestPage() {
           </p>
           <div className="flex flex-wrap gap-2">
             {questions.map((_, i) => {
-              const answered = !!answers[questions[i].id];
+              const answered = hasAnswer(answers[questions[i].id]);
               const currentq = i === currentIndex;
               return (
                 <button

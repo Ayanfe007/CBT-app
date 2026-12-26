@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseQuestions, type ParseResult, type ParsedQuestion, type ParseError, isParsedQuestion } from './parser';
+import { parseQuestions, getAcceptedAnswers, type ParseResult, type ParsedQuestion, type ParseError, isParsedQuestion } from './parser';
 
 function questionsOnly(results: ParseResult[]): ParsedQuestion[] {
   return results.filter(isParsedQuestion);
@@ -115,5 +115,68 @@ Q3: What is JS? a. Logic b. Bread c. Juice d. Hat [Ans: A]`;
   it('returns empty array for empty input', () => {
     expect(parseQuestions('')).toEqual([]);
     expect(parseQuestions('\n\n')).toEqual([]);
+  });
+
+  describe('German (fill-in-the-gap) parsing', () => {
+    it('parses a gap question with a primary answer and accepted variant', () => {
+      const input = '2. The brain of the computer is called ______ [Ans: CPU | Central Processing Unit]';
+      const qs = questionsOnly(parseQuestions(input));
+      expect(qs.length).toBe(1);
+      expect(qs[0].question_type).toBe('german');
+      expect(qs[0].question_text).toBe('The brain of the computer is called ______');
+      expect(qs[0].correct_option).toBe('CPU | Central Processing Unit');
+      expect(getAcceptedAnswers(qs[0].correct_option)).toEqual(['CPU', 'Central Processing Unit']);
+      expect(qs[0].option_a).toBe('');
+      expect(qs[0].option_d).toBe('');
+    });
+
+    it('parses a gap question with only a primary answer', () => {
+      const input = 'The capital of France is ______ [Ans: Paris]';
+      const qs = questionsOnly(parseQuestions(input));
+      expect(qs.length).toBe(1);
+      expect(qs[0].question_type).toBe('german');
+      expect(qs[0].question_text).toBe('The capital of France is ______');
+      expect(qs[0].correct_option).toBe('Paris');
+      expect(getAcceptedAnswers(qs[0].correct_option)).toEqual(['Paris']);
+    });
+
+    it('strips a leading number from a gap question', () => {
+      const input = '3. Water boils at ______ [Ans: 100°C | 100 degrees Celsius]';
+      const qs = questionsOnly(parseQuestions(input));
+      expect(qs.length).toBe(1);
+      expect(qs[0].question_type).toBe('german');
+      expect(qs[0].question_text).toBe('Water boils at ______');
+      expect(qs[0].correct_option).toBe('100°C | 100 degrees Celsius');
+      expect(getAcceptedAnswers(qs[0].correct_option)).toEqual(['100°C', '100 degrees Celsius']);
+    });
+
+    it('errors when a gap question has no answer', () => {
+      const input = 'The sky is ______ [Ans: ]';
+      const results = parseQuestions(input);
+      expect(questionsOnly(results)).toHaveLength(0);
+      expect(errorsOnly(results)).toHaveLength(1);
+      expect(errorsOnly(results)[0].reason).toContain('missing answer');
+    });
+
+    it('errors when a gap question has no answer tag', () => {
+      const input = 'The sky is ______';
+      const results = parseQuestions(input);
+      expect(questionsOnly(results)).toHaveLength(0);
+      expect(errorsOnly(results)).toHaveLength(1);
+      expect(errorsOnly(results)[0].reason).toContain('missing answer tag');
+    });
+
+    it('keeps MCQ behaviour unchanged alongside German questions', () => {
+      const input = `1. What is fish? a. Meat b. Goat c. Aquatic animal d. Bird [Ans: C]
+2. The brain of the computer is called ______ [Ans: CPU | Central Processing Unit]`;
+      const qs = questionsOnly(parseQuestions(input));
+      expect(qs.length).toBe(2);
+      expect(qs[0].question_type).toBe('mcq');
+      expect(qs[0].correct_option).toBe('C');
+      expect(qs[0].option_c).toBe('Aquatic animal');
+      expect(qs[1].question_type).toBe('german');
+      expect(qs[1].correct_option).toBe('CPU | Central Processing Unit');
+      expect(getAcceptedAnswers(qs[1].correct_option)).toEqual(['CPU', 'Central Processing Unit']);
+    });
   });
 });

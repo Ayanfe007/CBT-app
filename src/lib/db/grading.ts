@@ -1,6 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getSession } from './sessions';
-import { getAnswerLetter, normalizeStoredAnswers } from '@/lib/answers';
+import { normalizeStoredAnswer, normalizeStoredAnswers, type StoredAnswer } from '@/lib/answers';
+import { isQuestionAnswerCorrect, normalizeQuestionType } from '@/lib/question-answers';
+import { buildReviewSnapshot, type ReviewSnapshot } from '@/lib/review';
 
 export interface GradedResult {
   sessionId: string;
@@ -14,8 +16,9 @@ export interface GradedResult {
   submitType: string;
   pausedSeconds: number;
   disconnectCount: number;
-  answers: Record<string, { letter: string; seq: number }>;
+  answers: Record<string, StoredAnswer>;
   questionOrder: string[];
+  reviewJson: ReviewSnapshot;
   created: boolean; // true if a new test_results row was inserted, false if updated existing
 }
 
@@ -50,19 +53,18 @@ export function shouldAbandon(
 }
 
 /**
- * Grade a session from its saved answers.
- * Single plain comparison: answers[questionId] === question.correct_option.
- * No letter-to-position mapping or translation exists anywhere.
+ * Grade a session from its saved answers. MCQs retain the original letter
+ * comparison; German questions accept any normalized listed text variant.
  *
  * @param sessionId   The session to grade.
  * @param submitType  The submit type to record ('manual', 'auto_timeout', 'admin_forced').
- * @param payloadAnswers  Optional answers from the client submit payload ({ questionId: letter }),
+ * @param payloadAnswers  Optional answers from the client submit payload,
  *                        merged with saved answers (payload takes precedence).
  */
 export async function gradeSession(
   sessionId: string,
   submitType: string = 'manual',
-  payloadAnswers?: Record<string, string>,
+  payloadAnswers?: Record<string, unknown>,
 ): Promise<GradedResult | null> {
   const session = await getSession(sessionId);
   if (!session) return null;
@@ -77,28 +79,35 @@ export async function gradeSession(
 
   const { data: questions } = await supabaseAdmin
     .from('questions')
-    .select('id, correct_option')
+    .select('id, question_type, question_text, option_a, option_b, option_c, option_d, correct_option')
     .eq('course_id', session.course_id)
     .order('created_at');
 
+  const questionRows = (questions as any[] | null) ?? [];
+  const questionTypes = Object.fromEntries(
+    questionRows.map((question) => [
+      question.id,
+      normalizeQuestionType(question.question_type),
+    ]),
+  );
   const questionIds = session.question_order as string[];
   const total = questionIds.length;
 
   // Merge saved answers with payload answers (payload takes precedence).
-  // Normalize older flat-letter values so a saved 'A' is not treated as missing.
-  const answers = normalizeStoredAnswers(session.answers);
+  // Normalize older flat-letter values and explicit German text values.
+  const answers = normalizeStoredAnswers(session.answers, questionTypes);
   if (payloadAnswers) {
-    for (const [qId, rawLetter] of Object.entries(payloadAnswers)) {
-      const letter = getAnswerLetter(rawLetter);
-      if (letter) answers[qId] = { letter, seq: 0 };
+    for (const [qId, rawAnswer] of Object.entries(payloadAnswers)) {
+      const answer = normalizeStoredAnswer(rawAnswer, questionTypes[qId]);
+      if (answer) answers[qId] = answer;
     }
   }
 
   let score = 0;
   for (const qId of questionIds) {
-    const q = (questions as any[] | null)?.find((x) => x.id === qId);
+    const q = questionRows.find((x) => x.id === qId);
     const ans = answers[qId];
-    if (q && ans && ans.letter === q.correct_option) score += 1;
+    if (q && isQuestionAnswerCorrect(q, ans)) score += 1;
   }
 
   const percentage = total > 0 ? Math.round((score / total) * 100 * 100) / 100 : 0;
@@ -115,6 +124,13 @@ export async function gradeSession(
     timeTakenSeconds = Math.max(0, Math.floor(rawSeconds));
   }
 
+  const reviewJson = buildReviewSnapshot(
+    questionIds,
+    questionRows,
+    answers,
+    { ...(session.answers as Record<string, unknown> | null), ...payloadAnswers },
+  );
+
   return {
     sessionId: session.id,
     studentId: session.student_id,
@@ -129,6 +145,7 @@ export async function gradeSession(
     disconnectCount: session.disconnect_count ?? 0,
     answers,
     questionOrder: questionIds,
+    reviewJson,
     created: false,
   };
 }
@@ -178,6 +195,7 @@ export async function regradeSession(
         submit_type: graded.submitType,
         paused_seconds: graded.pausedSeconds,
         disconnect_count: graded.disconnectCount,
+        review_json: graded.reviewJson,
       },
       { onConflict: 'session_id' },
     );
@@ -377,6 +395,7 @@ export async function finalizeExpiredSessions(): Promise<{
           submit_type: submitType,
           paused_seconds: graded.pausedSeconds,
           disconnect_count: graded.disconnectCount,
+          review_json: graded.reviewJson,
         },
         { onConflict: 'session_id' },
       );

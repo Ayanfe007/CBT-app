@@ -2,12 +2,27 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { verifyStudentSession } from '@/lib/auth/verify';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { gradeSession, regradeSession } from '@/lib/db/grading';
+import { gradeSession } from '@/lib/db/grading';
 import { saveAnswers, markSubmitted } from '@/lib/db/sessions';
+import { normalizeQuestionType, type QuestionType } from '@/lib/question-answers';
+import type { OptionLetter, StoredAnswer } from '@/lib/answers';
+
+const answerValueSchema = z.union([
+  z.enum(['A', 'B', 'C', 'D']),
+  z.string().max(5_000),
+  z.object({
+    letter: z.enum(['A', 'B', 'C', 'D']).optional(),
+    text: z.string().max(5_000).optional(),
+    seq: z.number().int().nonnegative(),
+  }).refine(
+    (answer) => (answer.letter ? 1 : 0) + (answer.text !== undefined ? 1 : 0) === 1,
+    { message: 'Provide either an MCQ letter or German text.' },
+  ),
+]);
 
 const answerEntry = z.object({
   sessionId: z.string().uuid(),
-  answers: z.record(z.string(), z.enum(['A', 'B', 'C', 'D'])), // question_id -> letter
+  answers: z.record(z.string(), answerValueSchema),
   clientSeq: z.number().int().nonnegative().default(0),
 });
 
@@ -76,16 +91,52 @@ export async function POST(req: Request) {
       });
     }
 
-    // Save incoming answers (merge with existing).
-    const answersWithSeq: Record<string, { letter: 'A' | 'B' | 'C' | 'D'; seq: number }> = {};
+    // Load the course question types so a German answer such as "A" or "CPU"
+    // is persisted as text, without relying on a string looking like an MCQ letter.
+    const { data: questionRows, error: questionsError } = await supabaseAdmin
+      .from('questions')
+      .select('id, question_type')
+      .eq('course_id', session.course_id);
+    if (questionsError) {
+      console.error('[/api/test/submit] question lookup failed:', questionsError.message);
+      return NextResponse.json({ error: 'Could not validate this attempt.' }, { status: 503 });
+    }
+    const questionTypes: Record<string, QuestionType> = Object.fromEntries(
+      (questionRows ?? []).map((question) => [
+        question.id,
+        normalizeQuestionType(question.question_type),
+      ]),
+    );
+
+    // Save incoming answers (merge with existing). MCQ flat letters retain
+    // their original representation; German text uses an explicit text value.
+    const answersWithSeq: Record<string, StoredAnswer> = {};
     let seq = Math.max(session.last_client_seq ?? 0, parsed.data.clientSeq);
-    for (const [qId, letter] of Object.entries(parsed.data.answers)) {
+    for (const [qId, rawAnswer] of Object.entries(parsed.data.answers)) {
       seq += 1;
-      answersWithSeq[qId] = { letter, seq };
+      const isGerman = questionTypes[qId] === 'german';
+      if (isGerman) {
+        answersWithSeq[qId] = {
+          text: typeof rawAnswer === 'string'
+            ? rawAnswer
+            : rawAnswer.text ?? '',
+          seq,
+        };
+      } else if (typeof rawAnswer === 'string') {
+        if (!/^[A-D]$/.test(rawAnswer)) {
+          return NextResponse.json({ error: 'Invalid MCQ answer.' }, { status: 400 });
+        }
+        answersWithSeq[qId] = { letter: rawAnswer as OptionLetter, seq };
+      } else if (rawAnswer.letter) {
+        answersWithSeq[qId] = { letter: rawAnswer.letter, seq };
+      } else {
+        return NextResponse.json({ error: 'Invalid MCQ answer.' }, { status: 400 });
+      }
     }
 
     await saveAnswers({
       sessionId: parsed.data.sessionId,
+      studentId: student.studentId,
       answers: answersWithSeq,
       clientSeq: seq,
     });
@@ -121,6 +172,7 @@ export async function POST(req: Request) {
           submit_type: submitType,
           paused_seconds: graded.pausedSeconds,
           disconnect_count: graded.disconnectCount,
+          review_json: graded.reviewJson,
         },
         { onConflict: 'session_id' },
       );
